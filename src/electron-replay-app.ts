@@ -17,6 +17,7 @@ import fs from "fs";
 import { ArchiveRequest, ArchiveResponse, Rewriter } from "@webrecorder/wabac";
 
 import { announceList } from "create-torrent";
+import parseTorrent from "parse-torrent";
 
 import { Readable } from "stream";
 
@@ -31,6 +32,7 @@ import mime from "mime-types";
 import url from "url";
 
 import minimist from "minimist";
+import { mkdir, readFile, writeFile } from "fs/promises";
 
 //global.Headers = Headers;
 //global.fetch = fetch;
@@ -238,10 +240,11 @@ class ElectronReplayApp {
 
   async loadConfig() {
     try {
-      const data = await fs.promises.readFile(
-        path.join(app.getPath("userData"), "config.json"),
-        { encoding: "utf-8" },
-      );
+      const configFile = path.join(app.getPath("userData"), "config.json");
+      console.log("Loading config: ", configFile);
+      const data = await fs.promises.readFile(configFile, {
+        encoding: "utf-8",
+      });
       const config = JSON.parse(data);
       if (config) {
         this.peerMode = config["peerMode"] ?? defaultPeerMode;
@@ -614,15 +617,34 @@ class ElectronReplayApp {
     ): Promise<{ torrent: Torrent; isNew: boolean }> => {
       let torrent = await torrentClient.get(magnetUrl);
 
+      const parsedTorrent = await parseTorrent(magnetUrl);
+      const torrentDir = path.join(
+        this.torrentDownloads,
+        parsedTorrent.infoHash,
+      );
+      const torrentFile = path.join(torrentDir, ".torrent");
+
+      await mkdir(torrentDir, { recursive: true });
+
+      let rawFile = null;
+
+      if (this.peerMode >= PeerMode.PERSISTENT_PARTIAL_PEER) {
+        try {
+          rawFile = await readFile(torrentFile);
+        } catch (e) {
+          //
+        }
+      }
+
       const opts = {
-        path: this.torrentDownloads,
+        path: torrentDir,
         uploadLimit: this.peerMode === PeerMode.LEECH ? 0 : -1,
         destroyStoreOnDestroy: this.peerMode < PeerMode.PERSISTENT_PARTIAL_PEER,
         deselect: true,
       };
 
       if (!torrent) {
-        torrent = torrentClient.add(magnetUrl, opts);
+        torrent = torrentClient.add(rawFile || parsedTorrent, opts);
       }
 
       if (torrent.ready) {
@@ -641,8 +663,15 @@ class ElectronReplayApp {
           reject("errored");
         });
 
-        torrent!.on("ready", () => {
+        torrent!.on("metadata", async () => {
           clearTimeout(cancel);
+          if (this.peerMode >= PeerMode.PERSISTENT_PARTIAL_PEER) {
+            try {
+              await writeFile(torrentFile, torrent!.torrentFile);
+            } catch (e) {
+              console.warn("Could not persist torrent file", torrentFile, e);
+            }
+          }
         });
 
         torrent!.on("ready", () => {
