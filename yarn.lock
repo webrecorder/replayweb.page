@@ -2674,13 +2674,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bufferutil@npm:^4.0.8":
-  version: 4.2.0
-  resolution: "bufferutil@npm:4.2.0"
-  dependencies:
-    node-gyp: "npm:latest"
-    node-gyp-build: "npm:^4.3.0"
-  checksum: 10c0/d55f42b4e7aa512546d4e79f07e9caf8783054761054ebbf0007de0a95d53dd5bc701d919daecda19fe3c759d6333a358416fc784590bc0f991a380a12d3f9a1
+"bufferutil@npm:noop2@npm:2.0.0, utf-8-validate@npm:noop2@npm:2.0.0":
+  version: 2.0.0
+  resolution: "noop2@npm:2.0.0"
+  checksum: 10c0/62494828d46e5a95328e31f608cf7d2f3326609945ac67ec7bd724dc26b82cbc5a3a3df1ac1e86e940da9d93b0315c864e1b16fbdd4b3d69a309a235aa4df50f
   languageName: node
   linkType: hard
 
@@ -6606,7 +6603,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-gyp-build@npm:^4.2.0, node-gyp-build@npm:^4.3.0":
+"node-gyp-build@npm:^4.2.0":
   version: 4.8.4
   resolution: "node-gyp-build@npm:4.8.4"
   bin:
@@ -9387,16 +9384,6 @@ __metadata:
     compact2string: "npm:^1.4.1"
     string2compact: "npm:^2.0.2"
   checksum: 10c0/93c113ebb5ba5ee1addad60bccd9a3ddd7561090110d49cc757bc14fda0436f11a6ae959e10036664d2b86b00abcea8e1ee1609cc38716d9a64487db14107309
-  languageName: node
-  linkType: hard
-
-"utf-8-validate@npm:^6.0.4":
-  version: 6.1.0
-  resolution: "utf-8-validate@npm:6.1.0"
-  dependencies:
-    node-gyp: "npm:latest"
-    node-gyp-build: "npm:^4.3.0"
-  checksum: 10c0/ca53596bf9f949714a505ce5b18400c5acc376a0ce7e685400781de111e8e21101950054ad66830a373b4381e851099ea2b81e6e30ec54b5ff8cac8b74872bf8
   languageName: node
   linkType: hard
 
