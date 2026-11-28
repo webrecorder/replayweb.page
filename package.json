@@ -87,9 +87,9 @@
   "resolutions": {
     "lit": "3.1.1",
     "@thaunknown/simple-peer": "10.1.0",
-    "utf-8-validate": "^6.0.6",
     "bittorrent-dht": "11.0.12",
-    "node-datachannel": "^0.33.6"
+    "node-datachannel": "^0.33.6",
+    "node-abi": "^4.43.0"
   },
   "files": [
     "/dist",
@@ -113,7 +113,7 @@
     "test-start-embed": "cp tests/embed/iframe-test.html mkdocs/_genhtml/; cd tests/embed; serve -l 8020",
     "test-start-sandbox": "cd tests/embed/sandbox; serve -l 8030",
     "update-ruffle": "./ruffle/download-latest-ruffle.sh",
-    "pack": "electron-builder",
+    "pack": "CSC_IDENTITY_AUTO_DISCOVERY=false  electron-builder",
     "pack-signed": "electron-builder --publish always",
     "dist": "yarn run build && yarn run pack",
     "dist-dev": "yarn run build-dev && yarn run pack",
