@@ -89,7 +89,9 @@
     "@thaunknown/simple-peer": "10.1.0",
     "bittorrent-dht": "11.0.12",
     "node-datachannel": "^0.33.6",
-    "node-abi": "^4.43.0"
+    "node-abi": "^4.43.0",
+    "bufferutil": "npm:noop2@npm:2.0.0",
+    "utf-8-validate": "npm:noop2@npm:2.0.0"
   },
   "files": [
     "/dist",

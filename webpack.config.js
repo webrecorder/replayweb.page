@@ -93,10 +93,18 @@ const electronMainConfig = (/*env, argv*/) => {
       __dirname: false,
       __filename: false,
     },
+    resolve: {
+      alias: {
+        bufferutil: false,
+        "utf-8-validate": false,
+      },
+    },
     plugins: [
       new webpack.DefinePlugin({
         __HELPER_PROXY__: JSON.stringify(HELPER_PROXY),
         __VERSION__: JSON.stringify(package_json.version),
+        "process.env.WS_NO_BUFFER_UTIL": JSON.stringify("1"),
+        "process.env.WS_NO_UTF_8_VALIDATE": JSON.stringify("1"),
       }),
       new webpack.BannerPlugin(BANNER_TEXT),
       new ModifySourcePlugin({
