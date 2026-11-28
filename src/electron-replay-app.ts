@@ -585,24 +585,31 @@ class ElectronReplayApp {
     }
 
     const matchWACZ = (files: TorrentFile[], filename: string | null) => {
-      if (!filename) {
+      if (filename) {
         for (const file of files) {
-          if (file.path.endsWith(".wacz")) {
+          if (file.path === filename) {
             return file as RealTorrentFile;
           }
         }
-        return null;
-      }
 
-      for (const file of files) {
-        if (file.path === filename) {
-          return file as RealTorrentFile;
+        // try one more time ending in just the name
+        for (const file of files) {
+          if (file.path.endsWith("/" + filename)) {
+            return file as RealTorrentFile;
+          }
+        }
+
+        // try matching path
+        for (const file of files) {
+          if (file.path.indexOf(filename) > 0 && file.path.endsWith(".wacz")) {
+            return file as RealTorrentFile;
+          }
         }
       }
 
-      // try one more time ending in just the name
+      // finally check any .wacz file in the torrent
       for (const file of files) {
-        if (file.path.endsWith("/" + filename)) {
+        if (file.path.endsWith(".wacz")) {
           return file as RealTorrentFile;
         }
       }
@@ -720,6 +727,10 @@ class ElectronReplayApp {
       if (!wacz) {
         console.log(torrent.files.map((x) => x.path, filename));
         return this.notFound("No WACZ found in torrent");
+      }
+
+      if (isNew) {
+        console.log(`Using WACZ: ${torrent.infoHash}/${wacz.path}`);
       }
 
       // enable this to download full WACZ in the background
