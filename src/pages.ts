@@ -854,6 +854,11 @@ class Pages extends LitElement {
     const collList = this.collInfo?.lists.length;
     const hideSideCol =
       this.hideMetadataSidebar && !this.editable && !this.editing && !collList;
+    const localPages =
+      this.collInfo?.sourceUrl?.startsWith("local://") &&
+      !this.collInfo.canQueryPages
+        ? this.collInfo.pages
+        : undefined;
 
     return html`
       <div
@@ -931,6 +936,12 @@ class Pages extends LitElement {
           ${this.editable
             ? html`<wr-icon class="editIcon" .svg="${iconPencil}"></wr-icon>`
             : html``}
+          ${!this.hideMetadataSidebar && localPages
+            ? html`<p class="index-bar-label collection-page-count">
+                ${localPages.length.toLocaleString()}
+                ${localPages.length === 1 ? "page" : "pages"} in collection
+              </p>`
+            : nothing}
           ${this.editable
             ? html` <div class="index-bar-actions">
                 ${this.renderDownloadMenu()}
