@@ -32,7 +32,7 @@ import mime from "mime-types";
 import url from "url";
 
 import minimist from "minimist";
-import { mkdir, readFile, writeFile } from "fs/promises";
+import { mkdir, readFile, rm, writeFile } from "fs/promises";
 
 //global.Headers = Headers;
 //global.fetch = fetch;
@@ -710,6 +710,31 @@ class ElectronReplayApp {
 
       this.torrentClient = new WebTorrent({
         peerId,
+      });
+
+      ipcMain.on("delete-item", async (event, magnetUrl: string) => {
+        if (this.torrentClient && !this.torrentClientShutdown) {
+          console.log(`Removing torrent for: ${magnetUrl}`);
+
+          const torrent = await this.torrentClient.get(magnetUrl);
+          if (!torrent) {
+            console.log(`No such torrent to remove: ${magnetUrl}`);
+            return;
+          }
+
+          const torrentDir = path.join(this.torrentDownloads, torrent.infoHash);
+
+          await this.torrentClient.remove(torrent, (err) => {
+            if (err) {
+              console.warn("Error removing torrent", err);
+            } else {
+              rm(torrentDir, { recursive: true, force: true }).catch(() =>
+                console.warn("Error removing torrent dir", torrentDir),
+              );
+              console.log("Removed!");
+            }
+          });
+        }
       });
     }
 
