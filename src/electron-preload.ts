@@ -32,6 +32,10 @@ contextBridge.exposeInMainWorld("electron", {
     }
     return rewriteLoadUrl(sourceUrl.slice(FILE_SCHEME.length));
   },
+
+  onDeleteItem(sourceUrl: string) {
+    ipcRenderer.send("delete-item", sourceUrl);
+  },
 });
 
 const dbs = {};

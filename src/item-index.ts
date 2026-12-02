@@ -1,6 +1,6 @@
 import { LitElement, html, css, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
-import { wrapCss, apiPrefix } from "./misc";
+import { wrapCss, apiPrefix, IS_APP } from "./misc";
 
 import fasArrowUp from "@fortawesome/fontawesome-free/svgs/solid/angle-double-up.svg";
 import fasArrowDown from "@fortawesome/fontawesome-free/svgs/solid/angle-double-down.svg";
@@ -10,6 +10,12 @@ import iconSearch from "~icons/search.svg";
 import type { ItemType } from "./types";
 
 import "./item-info";
+
+declare let window: Window & {
+  electron?: {
+    onDeleteItem: (sourceUrl: string) => void;
+  };
+};
 
 // ===========================================================================
 class ItemIndex extends LitElement {
@@ -149,6 +155,11 @@ class ItemIndex extends LitElement {
       const json = await resp.json();
       this.items = json.colls;
     }
+
+    if (IS_APP && window.electron?.onDeleteItem) {
+      window.electron.onDeleteItem(item.sourceUrl);
+    }
+
     return false;
   }
 
