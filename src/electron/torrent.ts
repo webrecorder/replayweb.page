@@ -76,7 +76,7 @@ export class RWPTorrents {
     }
 
     this.loaded = true;
-    console.log("Loading Torrents...");
+    console.log("Checking for persisted torrents...");
     const entries = await readdir(this.rootDir, { withFileTypes: true });
 
     for (const entry of entries) {

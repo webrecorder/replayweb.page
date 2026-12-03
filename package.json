@@ -128,6 +128,12 @@
     "afterSign": "build/notarize.js",
     "productName": "ReplayWeb.page",
     "appId": "net.webrecorder.replaywebpage",
+    "protocols": [
+      {
+        "name": "BitTorrent",
+        "schemes": ["magnet", "bt"]
+      }
+    ],
     "artifactName": "${productName}-${version}.${ext}",
     "extraMetadata": {
       "main": "dist/electron.js"
