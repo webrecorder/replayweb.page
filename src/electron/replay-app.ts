@@ -37,6 +37,7 @@ const REPLAY_PREFIX = STATIC_PREFIX + "w/";
 
 const FILE_PROTO = "file2";
 const MAGNET_PROTO = "magnet";
+const BT_PROTO = "bt";
 
 const URL_RX = /([^/]+)\/([\d]+)(?:\w\w_)?\/(.*)$/;
 
@@ -128,6 +129,20 @@ class ElectronReplayApp {
       );
     }
 
+    if (!process.defaultApp) {
+      app.setAsDefaultProtocolClient(MAGNET_PROTO);
+      app.setAsDefaultProtocolClient(BT_PROTO);
+    } else {
+      if (process.argv.length >= 2) {
+        app.setAsDefaultProtocolClient(MAGNET_PROTO, process.execPath, [
+          path.resolve(process.argv[1]),
+        ]);
+        app.setAsDefaultProtocolClient(BT_PROTO, process.execPath, [
+          path.resolve(process.argv[1]),
+        ]);
+      }
+    }
+
     this.torrents = new RWPTorrents();
 
     protocol.registerSchemesAsPrivileged([
@@ -159,7 +174,16 @@ class ElectronReplayApp {
 
     app.on("will-finish-launching", () => {
       app.on("open-file", (event, filePath) => {
+        event.preventDefault();
         this.openNextFile = filePath;
+        if (this.mainWindow) {
+          this.createMainWindow(process.argv);
+        }
+      });
+
+      app.on("open-url", (event, url: string) => {
+        event.preventDefault();
+        this.openNextFile = url;
         if (this.mainWindow) {
           this.createMainWindow(process.argv);
         }
@@ -504,7 +528,7 @@ class ElectronReplayApp {
 
     if (filename) {
       const sourceParams = new URLSearchParams();
-      const source = filename.match(/^(https?:\/\/|file:\/\/|magnet:)/)
+      const source = filename.match(/^(https?:\/\/|file:\/\/|magnet:|bt:)/)
         ? filename
         : "file://" + filename;
       sourceParams.set("source", source);
