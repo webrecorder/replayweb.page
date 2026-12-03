@@ -157,7 +157,7 @@ class ItemIndex extends LitElement {
     }
 
     if (IS_APP && window.electron?.onDeleteItem) {
-      window.electron.onDeleteItem(item.sourceUrl);
+      window.electron.onDeleteItem(item.loadUrl ?? item.sourceUrl);
     }
 
     return false;
