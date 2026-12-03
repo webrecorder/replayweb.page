@@ -35,6 +35,12 @@ import {
 } from "./item";
 import type { FavIconEventDetail } from "./types";
 
+declare let window: Window & {
+  electron?: {
+    initTorrentConfig: (config: string) => void;
+  };
+};
+
 // ===========================================================================
 @customElement("replay-app-main")
 export class ReplayWebApp extends LitElement {
