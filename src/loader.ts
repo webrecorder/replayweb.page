@@ -228,16 +228,18 @@ class Loader extends LitElement {
           sourceUrl = "proxy:" + sourceUrl!.slice("proxy://".length);
           break;
 
-        case "magnet":
+        case "bt":
           if (IS_APP) {
+            const name = url.pathname.slice(1);
             source = {
               sourceUrl,
-              name: url.searchParams.get("dn") + ".wacz" || "torrent.wacz",
-              loadUrl: `magnet://magnet${url.search}`,
+              name,
+              loadUrl: `magnet:?xt=urn:btih:${url.hostname}&dn=${name}`,
             };
           } else {
             this.state = "errored";
-            this.error = html`Sorry, torrent magnet links are only supported in
+            this.errorAllowRetry = false;
+            this.error = html`Sorry, torrent bt:// URIs are only supported in
               the
               <a
                 target="_blank"
@@ -245,7 +247,28 @@ class Loader extends LitElement {
                 >ReplayWeb.page Desktop App</a
               >
               at this time.`;
+            return;
+          }
+          break;
+
+        case "magnet":
+          if (IS_APP) {
+            source = {
+              sourceUrl,
+              name: url.searchParams.get("dn") + ".wacz" || "torrent.wacz",
+              loadUrl: url.href,
+            };
+          } else {
+            this.state = "errored";
             this.errorAllowRetry = false;
+            this.error = html`Sorry, torrent magnet: URIs are only supported in
+              the
+              <a
+                target="_blank"
+                href="https://github.com/webrecorder/replayweb.page/releases/latest"
+                >ReplayWeb.page Desktop App</a
+              >
+              at this time.`;
             return;
           }
           break;

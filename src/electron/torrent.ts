@@ -37,7 +37,7 @@ type TorrentSettings = {
 
 const defaultTorrentOpts: TorrentOpts = {
   uploadLimit: -1,
-  persist: true,
+  persist: false,
   fullDL: false,
 };
 
@@ -228,10 +228,12 @@ export class RWPTorrents {
         return;
       }
 
-      const config = this.activeTorrents.get(torrent.infoHash);
+      const settings = this.activeTorrents.get(torrent.infoHash);
 
-      if (config) {
-        await this.doRemoveTorrent(torrent, config);
+      if (settings) {
+        await this.doRemoveTorrent(torrent, settings);
+      } else {
+        console.log(`No settings found for ${torrent.infoHash}`);
       }
     });
 
