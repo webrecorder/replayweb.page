@@ -16,23 +16,17 @@ import fs from "fs";
 
 import { ArchiveRequest, ArchiveResponse, Rewriter } from "@webrecorder/wabac";
 
-import { announceList } from "create-torrent";
-import parseTorrent from "parse-torrent";
-
 import { Readable } from "stream";
 
 import { autoUpdater } from "electron-updater";
 import log from "electron-log";
 
-import WebTorrent, { type TorrentFile, type Torrent } from "webtorrent";
-
-import crypto from "crypto";
-
 import mime from "mime-types";
 import url from "url";
 
 import minimist from "minimist";
-import { mkdir, readFile, rm, writeFile } from "fs/promises";
+import { RWPTorrents } from "./torrent";
+import { notFound, parseRange } from "./utils";
 
 //global.Headers = Headers;
 //global.fetch = fetch;
@@ -46,33 +40,11 @@ const MAGNET_PROTO = "magnet";
 
 const URL_RX = /([^/]+)\/([\d]+)(?:\w\w_)?\/(.*)$/;
 
-const VERSION = __VERSION__;
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-(globalThis as any).WEBTORRENT_ANNOUNCE = (announceList as string[][]).map(
-  (x) => x[0],
-);
-
-type RealTorrentFile = TorrentFile & {
-  stream: ({ start, end }: { start?: number; end?: number }) => ReadableStream;
-};
-
-enum PeerMode {
-  LEECH = 0,
-  PARTIAL_PEER = 1,
-  PERSISTENT_PARTIAL_PEER = 2,
-  FULL_PEER = 3,
-}
-
-const defaultPeerMode = PeerMode.PARTIAL_PEER;
-
 // ============================================================================
 class ElectronReplayApp {
   pluginPath = "";
 
-  torrentClient: WebTorrent | null = null;
-  torrentClientShutdown = false;
-  peerMode: PeerMode = defaultPeerMode;
+  torrents: RWPTorrents | null = null;
 
   appPath = app.getAppPath();
 
@@ -156,7 +128,7 @@ class ElectronReplayApp {
       );
     }
 
-    void this.loadConfig();
+    this.torrents = new RWPTorrents();
 
     protocol.registerSchemesAsPrivileged([
       {
@@ -210,49 +182,11 @@ class ElectronReplayApp {
     });
 
     app.on("before-quit", (event: Event) => {
-      if (this.torrentClient) {
+      if (this.torrents?.client) {
         event.preventDefault();
-
-        const torrentClient = this.torrentClient;
-
-        void (async () => {
-          console.log("starting torrent client shutdown");
-          this.torrentClientShutdown = true;
-
-          const err = await new Promise((resolve) => {
-            torrentClient.destroy((err: unknown) => {
-              resolve(err);
-            });
-          });
-
-          console.log("torrent client destroyed");
-          if (err) {
-            console.log(err);
-          }
-
-          await new Promise((resolve) => setTimeout(resolve, 200));
-
-          app.exit();
-        })();
+        this.torrents.onQuit();
       }
     });
-  }
-
-  async loadConfig() {
-    try {
-      const configFile = path.join(app.getPath("userData"), "config.json");
-      console.log("Loading config: ", configFile);
-      const data = await fs.promises.readFile(configFile, {
-        encoding: "utf-8",
-      });
-      const config = JSON.parse(data);
-      if (config) {
-        this.peerMode = config["peerMode"] ?? defaultPeerMode;
-      }
-      console.log("Config file read", config);
-    } catch (e) {
-      console.log("Config file not found");
-    }
   }
 
   checkUpdates() {
@@ -307,9 +241,11 @@ class ElectronReplayApp {
       this.doHandleFile(request),
     );
 
-    protocol.handle(MAGNET_PROTO, async (request: Request) =>
-      this.doHandleBT(request),
-    );
+    if (this.torrents) {
+      protocol.handle(MAGNET_PROTO, async (request: Request) =>
+        this.torrents!.doHandleBT(request),
+      );
+    }
 
     this.origUA = sesh.getUserAgent();
 
@@ -339,12 +275,12 @@ class ElectronReplayApp {
       const stat = await fs.promises.lstat(filename);
 
       if (!stat.isFile()) {
-        return this.notFound(filename);
+        return notFound(filename);
       }
 
       const size = stat.size;
 
-      const { status, start, end } = this.parseRange(reqHeaders, headers, size);
+      const { status, start, end } = parseRange(reqHeaders, headers, size);
 
       const data =
         request.method === "HEAD"
@@ -354,7 +290,7 @@ class ElectronReplayApp {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any
       return new Response(data as any, { status, headers });
     } else {
-      return this.notFound("No Resource Specified");
+      return notFound("No Resource Specified");
     }
   }
 
@@ -407,7 +343,7 @@ class ElectronReplayApp {
         }
       }
 
-      return this.notFound(request.url);
+      return notFound(request.url);
     }
 
     // possible 'live leak' attempt, return archived version, if any
@@ -445,15 +381,6 @@ class ElectronReplayApp {
     return new Response(data, { status, headers: response.headers });
   }
 
-  notFound(url: string) {
-    console.log("not found: " + url);
-    const headers = { "Content-Type": 'text/html; charset="utf-8"' };
-    return new Response(
-      `Sorry, the url <b>${url}</b> could not be found in this archive.`,
-      { status: 404, headers },
-    );
-  }
-
   async resolveArchiveResponse(
     request: Request,
     urlOverride?: string,
@@ -473,7 +400,7 @@ class ElectronReplayApp {
         payload,
       ) => {
         if (status === 404 && !payload) {
-          return this.notFound(url);
+          return notFound(url);
         } else {
           console.log("got response for: " + url);
         }
@@ -512,7 +439,7 @@ class ElectronReplayApp {
 
           if (status === 206 || status === 200) {
             headers = new Headers(response.headers);
-            const res = this.parseRange(request.headers, headers, data.length);
+            const res = parseRange(request.headers, headers, data.length);
             const { start, end } = res;
             status = res.status;
             if (start !== undefined) {
@@ -538,249 +465,6 @@ class ElectronReplayApp {
     }
 
     return p;
-  }
-
-  parseRange(reqHeaders: Headers, headers: Headers, size: number) {
-    let status = 200;
-    const range = reqHeaders.get("range");
-
-    if (!range) {
-      headers.set("content-length", "" + size);
-      return { status };
-    }
-
-    const m = range.match(/bytes=(-?[\d]+)(?:-([\d]+))?/);
-    if (!m) {
-      return { status };
-    }
-
-    let start = Number(m[1]);
-    if (start < 0) {
-      start = size + start;
-    }
-    const end = m[2] ? Number(m[2]) : size - 1;
-    status = 206;
-    headers.set("content-range", `bytes ${start}-${end}/${size}`);
-    headers.set("content-length", `${end - start + 1}`);
-    return { status, start, end };
-  }
-
-  async doHandleBT(request: Request) {
-    // special ping from wabac.js to ensure the scheme works
-    if (request.url === "magnet://localhost" && request.method === "HEAD") {
-      return new Response();
-    }
-
-    // shutting down, just return 500, may happen briefly during shutdown
-    if (this.torrentClientShutdown) {
-      return new Response("", { status: 500 });
-    }
-
-    const url = new URL(request.url);
-
-    const magnet = "magnet:" + url.search;
-
-    if (!url.search) {
-      return this.notFound("invalid 'magnet:' link");
-    }
-
-    const matchWACZ = (files: TorrentFile[], filename: string | null) => {
-      if (filename) {
-        for (const file of files) {
-          if (file.path === filename) {
-            return file as RealTorrentFile;
-          }
-        }
-
-        // try one more time ending in just the name
-        for (const file of files) {
-          if (file.path.endsWith("/" + filename)) {
-            return file as RealTorrentFile;
-          }
-        }
-
-        // try matching path
-        for (const file of files) {
-          if (file.path.indexOf(filename) > 0 && file.path.endsWith(".wacz")) {
-            return file as RealTorrentFile;
-          }
-        }
-      }
-
-      // finally check any .wacz file in the torrent
-      for (const file of files) {
-        if (file.path.endsWith(".wacz")) {
-          return file as RealTorrentFile;
-        }
-      }
-
-      return null;
-    };
-
-    const awaitTorrent = async (
-      torrentClient: WebTorrent,
-      magnetUrl: string,
-      timeout: number,
-    ): Promise<{ torrent: Torrent; isNew: boolean }> => {
-      let torrent = await torrentClient.get(magnetUrl);
-
-      const parsedTorrent = await parseTorrent(magnetUrl);
-      const torrentDir = path.join(
-        this.torrentDownloads,
-        parsedTorrent.infoHash,
-      );
-      const torrentFile = path.join(torrentDir, ".torrent");
-
-      await mkdir(torrentDir, { recursive: true });
-
-      let rawFile = null;
-
-      if (this.peerMode >= PeerMode.PERSISTENT_PARTIAL_PEER) {
-        try {
-          rawFile = await readFile(torrentFile);
-        } catch (e) {
-          //
-        }
-      }
-
-      const opts = {
-        path: torrentDir,
-        uploadLimit: this.peerMode === PeerMode.LEECH ? 0 : -1,
-        destroyStoreOnDestroy: this.peerMode < PeerMode.PERSISTENT_PARTIAL_PEER,
-        deselect: true,
-      };
-
-      if (!torrent) {
-        torrent = torrentClient.add(rawFile || parsedTorrent, opts);
-      }
-
-      if (torrent.ready) {
-        return { torrent, isNew: false };
-      }
-
-      await new Promise<void>((resolve, reject) => {
-        const cancel = setTimeout(() => {
-          torrent!.destroy({ destroyStore: true });
-          reject("timedout");
-        }, timeout);
-
-        torrent!.on("error", () => {
-          clearTimeout(cancel);
-          torrent!.destroy({ destroyStore: true });
-          reject("errored");
-        });
-
-        torrent!.on("metadata", async () => {
-          clearTimeout(cancel);
-          if (this.peerMode >= PeerMode.PERSISTENT_PARTIAL_PEER) {
-            try {
-              await writeFile(torrentFile, torrent!.torrentFile);
-            } catch (e) {
-              console.warn("Could not persist torrent file", torrentFile, e);
-            }
-          }
-        });
-
-        torrent!.on("ready", () => {
-          resolve();
-        });
-      });
-
-      console.log("Add Torrent", request.url);
-      return { torrent, isNew: true };
-    };
-
-    if (!this.torrentClient) {
-      this.torrentDownloads = path.join(
-        app.getPath("downloads"),
-        "rwp-torrents",
-      );
-
-      const peerId = Buffer.from(
-        `-RW${VERSION.replace(/[^\d]/g, "").slice(0, 3)}0-` +
-          crypto.randomBytes(8).toString("base64"),
-      );
-
-      console.log(
-        `create torrent client, peerId: ${new TextDecoder().decode(peerId)}`,
-      );
-
-      console.log(`torrent downloads dir: ${this.torrentDownloads}`);
-      console.log(`torrent peer mode: ${this.peerMode}`);
-
-      this.torrentClient = new WebTorrent({
-        peerId,
-      });
-
-      ipcMain.on("delete-item", async (event, magnetUrl: string) => {
-        if (this.torrentClient && !this.torrentClientShutdown) {
-          console.log(`Removing torrent for: ${magnetUrl}`);
-
-          const torrent = await this.torrentClient.get(magnetUrl);
-          if (!torrent) {
-            console.log(`No such torrent to remove: ${magnetUrl}`);
-            return;
-          }
-
-          const torrentDir = path.join(this.torrentDownloads, torrent.infoHash);
-
-          await this.torrentClient.remove(torrent, (err) => {
-            if (err) {
-              console.warn("Error removing torrent", err);
-            } else {
-              rm(torrentDir, { recursive: true, force: true }).catch(() =>
-                console.warn("Error removing torrent dir", torrentDir),
-              );
-              console.log("Removed!");
-            }
-          });
-        }
-      });
-    }
-
-    try {
-      const { torrent, isNew } = await awaitTorrent(
-        this.torrentClient,
-        magnet,
-        60000,
-      );
-
-      const filename = url.searchParams.get("dn");
-
-      const wacz = matchWACZ(torrent.files, filename);
-
-      if (!wacz) {
-        console.log(torrent.files.map((x) => x.path, filename));
-        return this.notFound("No WACZ found in torrent");
-      }
-
-      if (isNew) {
-        console.log(`Using WACZ: ${torrent.infoHash}/${wacz.path}`);
-      }
-
-      // enable this to download full WACZ in the background
-      if (isNew && this.peerMode === PeerMode.FULL_PEER) {
-        wacz.select();
-      }
-
-      const headers = new Headers({
-        "Content-Type": "application/octet-stream",
-      });
-      const reqHeaders = new Headers(request.headers);
-
-      const { status, start, end } = this.parseRange(
-        reqHeaders,
-        headers,
-        wacz.length,
-      );
-
-      const data =
-        request.method === "HEAD" ? null : wacz.stream({ start, end });
-
-      return new Response(data, { status, headers });
-    } catch (e: unknown) {
-      return this.notFound("Torrent not found: " + (e as Error).toString());
-    }
   }
 
   createMainWindow(argv: string[]) {

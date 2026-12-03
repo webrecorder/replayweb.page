@@ -81,7 +81,7 @@ const electronMainConfig = (/*env, argv*/) => {
     target: "electron-main",
     mode: "production",
     entry: {
-      electron: "./src/electron-main.ts",
+      electron: "./src/electron/main.ts",
     },
     optimization,
     module: { unknownContextCritical: false, exprContextCritical: false },
@@ -151,7 +151,7 @@ const electronPreloadConfig = (/*env, argv*/) => {
     target: "electron-preload",
     mode: "production",
     entry: {
-      preload: "./src/electron-preload.ts",
+      preload: "./src/electron/preload.ts",
     },
     optimization,
     plugins: [new webpack.BannerPlugin(BANNER_TEXT)],
