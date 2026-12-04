@@ -284,7 +284,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@electron/asar@npm:^4.0.0, @electron/asar@npm:^4.3.1":
+"@electron/asar@npm:^4.0.0, @electron/asar@npm:^4.3.2":
   version: 4.3.4
   resolution: "@electron/asar@npm:4.3.4"
   dependencies:
@@ -2055,11 +2055,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"app-builder-lib@npm:27.0.0-alpha.15":
-  version: 27.0.0-alpha.15
-  resolution: "app-builder-lib@npm:27.0.0-alpha.15"
+"app-builder-lib@npm:27.0.0-alpha.16":
+  version: 27.0.0-alpha.16
+  resolution: "app-builder-lib@npm:27.0.0-alpha.16"
   dependencies:
-    "@electron/asar": "npm:^4.3.1"
+    "@electron/asar": "npm:^4.3.2"
     "@electron/fuses": "npm:^2.1.3"
     "@electron/get": "npm:^5.1.0"
     "@electron/notarize": "npm:^3.1.1"
@@ -2071,15 +2071,15 @@ __metadata:
     "@types/fs-extra": "npm:9.0.13"
     ajv: "npm:^8.18.0"
     asn1js: "npm:^3.0.10"
-    builder-util: "npm:27.0.0-alpha.15"
-    builder-util-runtime: "npm:10.0.0-alpha.14"
+    builder-util: "npm:27.0.0-alpha.16"
+    builder-util-runtime: "npm:10.0.0-alpha.15"
     chromium-pickle-js: "npm:^0.2.0"
     ci-info: "npm:4.3.1"
     debug: "npm:^4.3.4"
     dotenv: "npm:^17.4.2"
     dotenv-expand: "npm:^13.0.0"
-    ejs: "npm:^3.1.8"
-    electron-publish: "npm:27.0.0-alpha.15"
+    ejs: "npm:^7.0.2"
+    electron-publish: "npm:27.0.0-alpha.16"
     fs-extra: "npm:^11.3.0"
     hosted-git-info: "npm:^4.1.0"
     isbinaryfile: "npm:^5.0.0"
@@ -2087,7 +2087,7 @@ __metadata:
     js-yaml: "npm:^4.1.0"
     json5: "npm:^2.2.3"
     lazy-val: "npm:^1.0.5"
-    minimatch: "npm:^10.2.5"
+    minimatch: "npm:^11.0.1"
     pkijs: "npm:^3.4.0"
     plist: "npm:3.1.0"
     proper-lockfile: "npm:^4.1.2"
@@ -2100,9 +2100,9 @@ __metadata:
     unzipper: "npm:^0.12.3"
     which: "npm:^5.0.0"
   peerDependencies:
-    dmg-builder: 27.0.0-alpha.15
-    electron-builder-squirrel-windows: 27.0.0-alpha.15
-  checksum: 10c0/e8c18d2ebbb1f954f1310e2202dc7dfba781371035a8b7b22a1d6320f21846d8632a9dae779294cc962689884bca5d8f77230cb6152091fd66be8136bb01afce
+    dmg-builder: 27.0.0-alpha.16
+    electron-builder-squirrel-windows: 27.0.0-alpha.16
+  checksum: 10c0/bc4ead38194f3fefa1b3fea5a3f76e83b5f1f1913f2770508aeb75e647b13b9d8b83ced5cf55a983e47578425b80d0a1bffabbdd0de45073394dfd700b78813b
   languageName: node
   linkType: hard
 
@@ -2167,13 +2167,6 @@ __metadata:
   version: 2.0.1
   resolution: "async-exit-hook@npm:2.0.1"
   checksum: 10c0/81407a440ef0aab328df2369f1a9d957ee53e9a5a43e3b3dcb2be05151a68de0e4ff5e927f4718c88abf85800731f5b3f69a47a6642ce135f5e7d43ca0fce41d
-  languageName: node
-  linkType: hard
-
-"async@npm:^3.2.3":
-  version: 3.2.4
-  resolution: "async@npm:3.2.4"
-  checksum: 10c0/b5d02fed64717edf49e35b2b156debd9cf524934ea670108fa5528e7615ed66a5e0bf6c65f832c9483b63aa7f0bffe3e588ebe8d58a539b833798d324516e1c9
   languageName: node
   linkType: hard
 
@@ -2608,15 +2601,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"brace-expansion@npm:^5.0.8":
-  version: 5.0.9
-  resolution: "brace-expansion@npm:5.0.9"
-  dependencies:
-    balanced-match: "npm:^4.0.2"
-  checksum: 10c0/3dea38884a1c3c8b1c9c44a7402a0c76fca460f70cffb3127242b0b4cbf4472019e022ade021eec44838ff19f1dac2625dfd11dd459d7e1e055b0698a8d52fec
-  languageName: node
-  linkType: hard
-
 "braces@npm:^3.0.1, braces@npm:^3.0.2, braces@npm:~3.0.2":
   version: 3.0.3
   resolution: "braces@npm:3.0.3"
@@ -2692,23 +2676,23 @@ __metadata:
   languageName: node
   linkType: hard
 
-"builder-util-runtime@npm:10.0.0-alpha.14":
-  version: 10.0.0-alpha.14
-  resolution: "builder-util-runtime@npm:10.0.0-alpha.14"
+"builder-util-runtime@npm:10.0.0-alpha.15":
+  version: 10.0.0-alpha.15
+  resolution: "builder-util-runtime@npm:10.0.0-alpha.15"
   dependencies:
     "@noble/hashes": "npm:^2.2.0"
     debug: "npm:^4.3.4"
     sax: "npm:^1.2.4"
-  checksum: 10c0/15103c543cb7ce16b1d13b03b356eb04c5ee5b58920f8a64c17ca50f941b89516f190386843c8f853b3832d5c1064483fcafe00d2a9b2744a5fe95b6f420485b
+  checksum: 10c0/88a9061865ee86a198c79742606bf6e045d3dabea0357de2d9df95047dc1c4f1e2ebe45734d0bd3bad8d39ccaf33c2d52c325c26eba960c7f78bec60d4f8ef28
   languageName: node
   linkType: hard
 
-"builder-util@npm:27.0.0-alpha.15":
-  version: 27.0.0-alpha.15
-  resolution: "builder-util@npm:27.0.0-alpha.15"
+"builder-util@npm:27.0.0-alpha.16":
+  version: 27.0.0-alpha.16
+  resolution: "builder-util@npm:27.0.0-alpha.16"
   dependencies:
     "@types/debug": "npm:^4.1.6"
-    builder-util-runtime: "npm:10.0.0-alpha.14"
+    builder-util-runtime: "npm:10.0.0-alpha.15"
     chalk: "npm:^4.1.2"
     cross-spawn: "npm:^7.0.6"
     debug: "npm:^4.3.4"
@@ -2720,7 +2704,7 @@ __metadata:
     source-map-support: "npm:^0.5.19"
     temp-file: "npm:^3.4.0"
     tiny-async-pool: "npm:1.3.0"
-  checksum: 10c0/6a6488a60315a189e211b21022357eb00eda1cb1c7a1ed778d6f569245a8957e9663ffed2bce3bf74e590f925029dbf8e8cf90833e086540a0a20d2fa4621d71
+  checksum: 10c0/74811b9689b0f4431c14dc80e358d818b727f00c2b60a682bf7c9faf24b8f8767e06b7a47321e9251b121266c202403d8d307b646a93370695a80d47d9b116f4
   languageName: node
   linkType: hard
 
@@ -2846,7 +2830,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"chalk@npm:^4.0.0, chalk@npm:^4.0.2, chalk@npm:^4.1.0, chalk@npm:^4.1.2":
+"chalk@npm:^4.0.0, chalk@npm:^4.1.0, chalk@npm:^4.1.2":
   version: 4.1.2
   resolution: "chalk@npm:4.1.2"
   dependencies:
@@ -3509,16 +3493,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dmg-builder@npm:27.0.0-alpha.15":
-  version: 27.0.0-alpha.15
-  resolution: "dmg-builder@npm:27.0.0-alpha.15"
+"dmg-builder@npm:27.0.0-alpha.16":
+  version: 27.0.0-alpha.16
+  resolution: "dmg-builder@npm:27.0.0-alpha.16"
   dependencies:
-    app-builder-lib: "npm:27.0.0-alpha.15"
-    builder-util: "npm:27.0.0-alpha.15"
-    builder-util-runtime: "npm:10.0.0-alpha.14"
+    app-builder-lib: "npm:27.0.0-alpha.16"
+    builder-util: "npm:27.0.0-alpha.16"
+    builder-util-runtime: "npm:10.0.0-alpha.15"
     fs-extra: "npm:^11.3.0"
     js-yaml: "npm:^4.1.0"
-  checksum: 10c0/efcf401bde86b06a92344b0ab5d267eec795d597c6f1aaa22d773367a6485129ba7815e1e5a72844963c34c91137cb94f81be6fabe174f6b1e0c82a084a7281e
+  checksum: 10c0/4c4cbdda0ff0cc41b1cc5b19d0452f7187bd041b9c9c0c10158de6ca5e41a16cdb70dab5f41035805896fd43bebdecced168da89dcc12776b053701b5d2660b6
   languageName: node
   linkType: hard
 
@@ -3590,35 +3574,33 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ejs@npm:^3.1.8":
-  version: 3.1.10
-  resolution: "ejs@npm:3.1.10"
-  dependencies:
-    jake: "npm:^10.8.5"
+"ejs@npm:^7.0.2":
+  version: 7.0.2
+  resolution: "ejs@npm:7.0.2"
   bin:
     ejs: bin/cli.js
-  checksum: 10c0/52eade9e68416ed04f7f92c492183340582a36482836b11eab97b159fcdcfdedc62233a1bf0bf5e5e1851c501f2dca0e2e9afd111db2599e4e7f53ee29429ae1
+  checksum: 10c0/f5f8b44411766186e38aec59a4974612cc259121e58a6af40c04a5613218503a92386cedc9fe7faf474bf928596c4ede9b7ce98babcf08d6d2e55c7189617259
   languageName: node
   linkType: hard
 
-"electron-builder@npm:^27.0.0-alpha.14":
-  version: 27.0.0-alpha.15
-  resolution: "electron-builder@npm:27.0.0-alpha.15"
+"electron-builder@npm:27.0.0-alpha.16":
+  version: 27.0.0-alpha.16
+  resolution: "electron-builder@npm:27.0.0-alpha.16"
   dependencies:
-    app-builder-lib: "npm:27.0.0-alpha.15"
-    builder-util: "npm:27.0.0-alpha.15"
-    builder-util-runtime: "npm:10.0.0-alpha.14"
+    app-builder-lib: "npm:27.0.0-alpha.16"
+    builder-util: "npm:27.0.0-alpha.16"
+    builder-util-runtime: "npm:10.0.0-alpha.15"
     chalk: "npm:^4.1.2"
     ci-info: "npm:^4.2.0"
-    dmg-builder: "npm:27.0.0-alpha.15"
-    electron-publish: "npm:27.0.0-alpha.15"
+    dmg-builder: "npm:27.0.0-alpha.16"
+    electron-publish: "npm:27.0.0-alpha.16"
     fs-extra: "npm:^11.3.0"
     simple-update-notifier: "npm:2.0.0"
     yargs: "npm:^17.6.2"
   bin:
     electron-builder: ./cli.js
     install-app-deps: ./install-app-deps.js
-  checksum: 10c0/44a581cd70300146a13216824eff7541674539027504b7d683cd775609fe80e0b20fa073c703e481b6402056bc71f079089c4100994fb70fbe43bd1ca75b78b3
+  checksum: 10c0/64b5ac031baad987602839601814614792474a440adb3938c39b5bf10fde49f59513477a31ce4662d9dd0094f5fcdc766edd3d33f632886c2c06afc36f619c81
   languageName: node
   linkType: hard
 
@@ -3639,23 +3621,23 @@ __metadata:
   languageName: node
   linkType: hard
 
-"electron-publish@npm:27.0.0-alpha.15":
-  version: 27.0.0-alpha.15
-  resolution: "electron-publish@npm:27.0.0-alpha.15"
+"electron-publish@npm:27.0.0-alpha.16":
+  version: 27.0.0-alpha.16
+  resolution: "electron-publish@npm:27.0.0-alpha.16"
   dependencies:
     "@aws-sdk/credential-provider-ini": "npm:3.973.19"
     "@aws-sdk/credential-provider-sso": "npm:3.973.18"
     "@aws-sdk/nested-clients": "npm:3.997.48"
     "@types/fs-extra": "npm:^9.0.11"
     aws4: "npm:^1.13.2"
-    builder-util: "npm:27.0.0-alpha.15"
-    builder-util-runtime: "npm:10.0.0-alpha.14"
+    builder-util: "npm:27.0.0-alpha.16"
+    builder-util-runtime: "npm:10.0.0-alpha.15"
     chalk: "npm:^4.1.2"
     form-data: "npm:^4.0.6"
     fs-extra: "npm:^11.3.0"
     lazy-val: "npm:^1.0.5"
     mime: "npm:^2.5.2"
-  checksum: 10c0/20b0150a6fd97143c92df85545b241eaa9bd7a291f5cb65f9a72665cbc07710fed7486470cc720c1e1ed69b0ae174165d73f3eb7858423971ebb9df8017aa2dd
+  checksum: 10c0/5ce9ea13b085d373ff272680c9f1353d0e97306804f0d6f68a30024dd9748ca580c13597496fe0112a6e99693a5b8a014af8d4fcab79f9712a93330568e1bfed
   languageName: node
   linkType: hard
 
@@ -4330,15 +4312,6 @@ __metadata:
   dependencies:
     flat-cache: "npm:^3.0.4"
   checksum: 10c0/58473e8a82794d01b38e5e435f6feaf648e3f36fdb3a56e98f417f4efae71ad1c0d4ebd8a9a7c50c3ad085820a93fc7494ad721e0e4ebc1da3573f4e1c3c7cdd
-  languageName: node
-  linkType: hard
-
-"filelist@npm:^1.0.1":
-  version: 1.0.4
-  resolution: "filelist@npm:1.0.4"
-  dependencies:
-    minimatch: "npm:^5.0.1"
-  checksum: 10c0/426b1de3944a3d153b053f1c0ebfd02dccd0308a4f9e832ad220707a6d1f1b3c9784d6cadf6b2f68f09a57565f63ebc7bcdc913ccf8012d834f472c46e596f41
   languageName: node
   linkType: hard
 
@@ -5401,20 +5374,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jake@npm:^10.8.5":
-  version: 10.8.5
-  resolution: "jake@npm:10.8.5"
-  dependencies:
-    async: "npm:^3.2.3"
-    chalk: "npm:^4.0.2"
-    filelist: "npm:^1.0.1"
-    minimatch: "npm:^3.0.4"
-  bin:
-    jake: ./bin/cli.js
-  checksum: 10c0/fc1f59c291b1c5bafad8ccde0e5d97f5f22ceb857f204f15634011e642b9cdf652dae2943b5ffe5ab037fe2f77b263653911ed2a408b2887a6dee31873e5c3d8
-  languageName: node
-  linkType: hard
-
 "jest-worker@npm:^27.4.5":
   version: 27.5.1
   resolution: "jest-worker@npm:27.5.1"
@@ -6316,15 +6275,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^10.2.5":
-  version: 10.2.6
-  resolution: "minimatch@npm:10.2.6"
-  dependencies:
-    brace-expansion: "npm:^5.0.8"
-  checksum: 10c0/4559a836243b98bd4d17ea9f7edae698717c76399eea7be374f3737f33164e4907f19e9726891ddeb122f750a5a7fa80d2ac43e851d6e5984dc4ff42ec127d3a
-  languageName: node
-  linkType: hard
-
 "minimatch@npm:^11.0.1, minimatch@npm:^11.0.5":
   version: 11.0.9
   resolution: "minimatch@npm:11.0.9"
@@ -6332,15 +6282,6 @@ __metadata:
     "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
     brace-expansion: "npm:^5.0.12"
   checksum: 10c0/17c8b5caebaa8c1ecc1c6d58028d192f0e94ebe03976bb9f348920c107cde3185614f74543fe40dfc79ecf0bd74158b816633fc9a8f66da32c0d5327ecbb91e9
-  languageName: node
-  linkType: hard
-
-"minimatch@npm:^5.0.1":
-  version: 5.1.0
-  resolution: "minimatch@npm:5.1.0"
-  dependencies:
-    brace-expansion: "npm:^2.0.1"
-  checksum: 10c0/21c4877438068da0728eeb678107ea716fd3c76fcde713c9d11b01d7d15c276071aa2fecfcd353b970a290cffd572c3ed43e0a64804470ab9ae97717ed13fb18
   languageName: node
   linkType: hard
 
@@ -7636,7 +7577,7 @@ __metadata:
     create-torrent: "npm:^6.1.0"
     css-loader: "npm:^6.2.0"
     electron: "npm:^45.5.0"
-    electron-builder: "npm:^27.0.0-alpha.14"
+    electron-builder: "npm:27.0.0-alpha.16"
     electron-log: "npm:^4.4.1"
     electron-notarize: "npm:^1.2.2"
     electron-updater: "npm:^7.0.0-alpha.13"
