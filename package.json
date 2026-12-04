@@ -58,7 +58,7 @@
     "copy-webpack-plugin": "^9.0.1",
     "css-loader": "^6.2.0",
     "electron": "^45.5.0",
-    "electron-builder": "^27.0.0-alpha.14",
+    "electron-builder": "27.0.0-alpha.16",
     "electron-notarize": "^1.2.2",
     "eslint": "^8.56.0",
     "eslint-config-prettier": "^9.1.0",
@@ -131,7 +131,10 @@
     "protocols": [
       {
         "name": "BitTorrent",
-        "schemes": ["magnet", "bt"]
+        "schemes": [
+          "magnet",
+          "bt"
+        ]
       }
     ],
     "artifactName": "${productName}-${version}.${ext}",
