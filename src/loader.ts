@@ -428,17 +428,6 @@ class Loader extends LitElement {
       .extra-msg {
         font-size: 0.8rem;
       }
-
-      .url-parent {
-        max-width: 100%;
-      }
-
-      .url {
-        word-break: break-all;
-        height: 100px;
-        overflow-y: scroll;
-        overflow-x: hidden;
-      }
     `);
   }
 
