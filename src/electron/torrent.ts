@@ -270,7 +270,7 @@ export class RWPTorrents {
     try {
       await this.client!.remove(torrent, { destroyStore: true });
 
-      rm(torrentDir, { recursive: true, force: true }).catch(() =>
+      await rm(torrentDir, { recursive: true, force: true }).catch(() =>
         console.warn("Error removing torrent dir", torrentDir),
       );
       console.log("Removed!");
