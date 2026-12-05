@@ -32,11 +32,25 @@ contextBridge.exposeInMainWorld("electron", {
     }
     return rewriteLoadUrl(sourceUrl.slice(FILE_SCHEME.length));
   },
+  onDeleteItem(sourceUrl: string) {
+    if (sourceUrl.startsWith("magnet:")) {
+      ipcRenderer.send("torrent-delete-item", sourceUrl);
+    }
+  },
+  initTorrentConfig(config: string) {
+    ipcRenderer.send("init-torrent-config", config);
+  },
 });
 
 const dbs = {};
 
 const loader = new CollectionLoader();
+
+ipcRenderer.send(
+  "torrent-init",
+  localStorage.getItem("torrentsDir") || "rwp-torrents",
+  {},
+);
 
 async function getColl(name: string) {
   // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7053 - Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{}'.

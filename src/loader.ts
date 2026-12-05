@@ -1,4 +1,11 @@
-import { LitElement, html, css, type PropertyValues, nothing } from "lit";
+import {
+  LitElement,
+  html,
+  css,
+  type PropertyValues,
+  nothing,
+  type TemplateResult,
+} from "lit";
 import { IS_APP, wrapCss } from "./misc";
 import rwpLogo from "~assets/brand/replaywebpage-icon-color.svg";
 import rwpLogoAnimated from "~assets/brand/replaywebpage-icon-color-animated.svg";
@@ -47,7 +54,7 @@ class Loader extends LitElement {
   @property({ type: Number }) percent = 0;
   @property({ type: Number }) currentSize = 0;
   @property({ type: Number }) totalSize = 0;
-  @property({ type: String }) error?: string;
+  @property({ type: String }) error?: string | TemplateResult;
   @property({ type: Number }) total = 0;
   @property({ type: String }) status?: string;
   @property({ type: String }) coll = "";
@@ -219,6 +226,51 @@ class Loader extends LitElement {
 
         case "proxy":
           sourceUrl = "proxy:" + sourceUrl!.slice("proxy://".length);
+          break;
+
+        case "bt":
+          if (IS_APP) {
+            const name = url.pathname.slice(1);
+            source = {
+              sourceUrl,
+              name,
+              loadUrl: `magnet:?xt=urn:btih:${url.hostname}&dn=${name}`,
+            };
+          } else {
+            this.state = "errored";
+            this.errorAllowRetry = false;
+            this.error = html`Sorry, torrent bt:// URIs are only supported in
+              the
+              <a
+                target="_blank"
+                href="https://github.com/webrecorder/replayweb.page/releases/latest"
+                >ReplayWeb.page Desktop App</a
+              >
+              at this time.`;
+            return;
+          }
+          break;
+
+        case "magnet":
+          if (IS_APP) {
+            source = {
+              sourceUrl,
+              name: url.searchParams.get("dn") + ".wacz" || "torrent.wacz",
+              loadUrl: url.href,
+            };
+          } else {
+            this.state = "errored";
+            this.errorAllowRetry = false;
+            this.error = html`Sorry, torrent magnet: URIs are only supported in
+              the
+              <a
+                target="_blank"
+                href="https://github.com/webrecorder/replayweb.page/releases/latest"
+                >ReplayWeb.page Desktop App</a
+              >
+              at this time.`;
+            return;
+          }
           break;
       }
     } catch (e) {
