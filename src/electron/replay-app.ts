@@ -278,30 +278,26 @@ class ElectronReplayApp {
   }
 
   async launchTorrentClient() {
-    if (this.torrentClientLoading) {
-      await this.torrentClientLoading;
-      return;
+    if (!this.torrentClientLoading) {
+      this.torrentClientLoading = new Promise<void>((resolve) => {
+        this.torrentChild = utilityProcess.fork(
+          path.join(__dirname, "torrent.js"),
+        );
+        this.torrentChild.on("message", (data) => {
+          if (data.type === "torrent-server-started") {
+            this.torrentPort = data.port;
+            resolve();
+            this.onInitTorrents();
+          }
+        });
+
+        this.torrentChild.on("exit", () => {
+          this.torrentClientLoading = null;
+          this.torrentChild = null;
+        });
+      });
     }
-
-    this.torrentClientLoading = new Promise<void>((resolve) => {
-      this.torrentChild = utilityProcess.fork(
-        path.join(__dirname, "torrent.js"),
-      );
-      this.torrentChild.on("message", (data) => {
-        if (data.type === "torrent-server-started") {
-          this.torrentPort = data.port;
-          resolve();
-          this.onInitTorrents();
-        }
-      });
-
-      this.torrentChild.on("exit", () => {
-        this.torrentClientLoading = null;
-        this.torrentChild = null;
-      });
-    });
-
-    await this.torrentClientLoading;
+    return this.torrentClientLoading;
   }
 
   onAppReady() {
@@ -338,6 +334,7 @@ class ElectronReplayApp {
     );
 
     protocol.handle(MAGNET_PROTO, async (request: Request) => {
+      // ensure torrent process is running
       await this.launchTorrentClient();
 
       // special ping from wabac.js to ensure the scheme works
@@ -348,7 +345,7 @@ class ElectronReplayApp {
       const search = new URL(request.url).search;
 
       return Response.redirect(
-        `http://127.0.0.1:${this.torrentPort}` + search,
+        `http://127.0.0.1:${this.torrentPort}/torrent` + search,
         308,
       );
     });

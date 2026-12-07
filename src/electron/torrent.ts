@@ -16,7 +16,7 @@ import type {
 
 import { announceList } from "create-torrent";
 import parseTorrent, { type Instance } from "parse-torrent";
-import { parseRange } from "./utils";
+import { parseRangeRaw } from "./utils";
 import { pipeline } from "stream/promises";
 import { type AddressInfo } from "net";
 
@@ -312,10 +312,10 @@ class RWPTorrents {
     }
   }
 
-  notFound(resp: ServerResponse, message: string) {
+  notFound(resp: ServerResponse, msg: string) {
     resp.setHeader("Content-Type", 'text/html; charset="utf-8"');
     resp.writeHead(404, "Not Found");
-    resp.end(message);
+    resp.end(`Sorry, this resource was not found: <b>${msg}</b>`);
   }
 
   async handleRequest(req: IncomingMessage, resp: ServerResponse) {
@@ -324,6 +324,10 @@ class RWPTorrents {
       resp.writeHead(500, "Shutting down");
       resp.end();
       return;
+    }
+
+    if (!req.url?.startsWith("/torrent?")) {
+      return this.notFound(resp, "not found");
     }
 
     const url = new URL("http://localhost" + req.url);
@@ -391,24 +395,19 @@ class RWPTorrents {
         );
       }
 
-      const headers = new Headers();
+      const range = req.headers.range;
 
-      const reqHeaders = new Headers();
-      if (req.headers.range) {
-        reqHeaders.set("range", req.headers.range);
-      }
-
-      const { status, start, end } = parseRange(
-        reqHeaders,
-        headers,
+      const { status, start, end, contentLength, contentRange } = parseRangeRaw(
+        range || "",
         wacz.length,
       );
 
-      //return new Response(data, { status, headers });
       resp.statusCode = status;
       resp.setHeader("Content-Type", "application/octet-stream");
-      resp.setHeader("Content-Range", headers.get("content-range") || "");
-      resp.setHeader("Content-Length", headers.get("content-length") || "");
+      if (contentRange !== undefined) {
+        resp.setHeader("Content-Range", contentRange);
+      }
+      resp.setHeader("Content-Length", contentLength);
       if (req.method !== "HEAD") {
         await pipeline(
           wacz.createReadStream({ start: start || 0, end: end || -1 }),
