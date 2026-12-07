@@ -146,6 +146,7 @@
         "!**node_modules/**/*",
         "dist/electron.js",
         "dist/preload.js",
+        "dist/torrent.js",
         "dist/*.node",
         "!dist/node_modules*.js",
         "node_modules/utp-native/{*.js,lib/*.js,prebuilds/${platform}-*/**}",

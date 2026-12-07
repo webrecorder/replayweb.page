@@ -9,6 +9,8 @@ import {
   protocol,
   screen,
   shell,
+  utilityProcess,
+  type UtilityProcess,
 } from "electron";
 
 import path from "path";
@@ -25,11 +27,12 @@ import mime from "mime-types";
 import url from "url";
 
 import minimist from "minimist";
-import { RWPTorrents } from "./torrent";
+import type {
+  TorrentDeleteData,
+  TorrentInitData,
+  TorrentOpts,
+} from "./torrent-types";
 import { notFound, parseRange } from "./utils";
-
-//global.Headers = Headers;
-//global.fetch = fetch;
 
 const STATIC_PREFIX = "http://localhost:5471/";
 
@@ -44,8 +47,6 @@ const URL_RX = /([^/]+)\/([\d]+)(?:\w\w_)?\/(.*)$/;
 // ============================================================================
 class ElectronReplayApp {
   pluginPath = "";
-
-  torrents: RWPTorrents | null = null;
 
   appPath = app.getAppPath();
 
@@ -67,11 +68,42 @@ class ElectronReplayApp {
 
   origUA: string | null = null;
 
-  torrentDownloads = "";
+  torrentChild: UtilityProcess | null = null;
+  torrentPort = 0;
+
+  torrentClientLoading: Promise<void> | null = null;
+
+  torrentsDir = "";
+  torrentOpts: TorrentOpts | null = null;
 
   constructor({ staticPath = "./", profileName = "" } = {}) {
     this.staticContentPath = staticPath;
     this.profileName = profileName;
+
+    ipcMain.on(
+      "torrent-init",
+      (event, torrentsDir: string, opts: TorrentOpts) => {
+        this.torrentsDir = path.join(
+          app.getPath("downloads"),
+          torrentsDir || "rwp-torrents",
+        );
+        this.torrentOpts = opts;
+        if (this.torrentChild?.pid) {
+          this.onInitTorrents();
+        }
+      },
+    );
+
+    ipcMain.on("torrent-delete-item", (event, magnetUrl: string) => {
+      if (!this.torrentChild?.pid) {
+        return;
+      }
+      const msg: TorrentDeleteData = {
+        type: "torrent-delete-item",
+        magnetUrl,
+      };
+      this.torrentChild.postMessage(msg);
+    });
   }
 
   get mainWindowWebPreferences() {
@@ -88,6 +120,18 @@ class ElectronReplayApp {
 
   get mainWindowUrl() {
     return "index.html";
+  }
+
+  onInitTorrents() {
+    if (!this.torrentChild || !this.torrentsDir || !this.torrentOpts) {
+      return;
+    }
+    const msg: TorrentInitData = {
+      type: "torrent-init",
+      torrentsDir: this.torrentsDir,
+      opts: this.torrentOpts,
+    };
+    this.torrentChild.postMessage(msg);
   }
 
   init() {
@@ -142,8 +186,6 @@ class ElectronReplayApp {
         ]);
       }
     }
-
-    this.torrents = new RWPTorrents();
 
     protocol.registerSchemesAsPrivileged([
       {
@@ -206,9 +248,12 @@ class ElectronReplayApp {
     });
 
     app.on("before-quit", (event: Event) => {
-      if (this.torrents?.client) {
+      if (this.torrentChild?.pid) {
         event.preventDefault();
-        this.torrents.onQuit();
+        this.torrentChild.postMessage({ type: "quit" });
+        this.torrentChild.once("exit", () => {
+          app.quit();
+        });
       }
     });
   }
@@ -230,6 +275,33 @@ class ElectronReplayApp {
     autoUpdater.checkForUpdatesAndNotify().catch((err) => {
       log.warn("Auto-update check failed:", err);
     });
+  }
+
+  async launchTorrentClient() {
+    if (this.torrentClientLoading) {
+      await this.torrentClientLoading;
+      return;
+    }
+
+    this.torrentClientLoading = new Promise<void>((resolve) => {
+      this.torrentChild = utilityProcess.fork(
+        path.join(__dirname, "torrent.js"),
+      );
+      this.torrentChild.on("message", (data) => {
+        if (data.type === "torrent-server-started") {
+          this.torrentPort = data.port;
+          resolve();
+          this.onInitTorrents();
+        }
+      });
+
+      this.torrentChild.on("exit", () => {
+        this.torrentClientLoading = null;
+        this.torrentChild = null;
+      });
+    });
+
+    await this.torrentClientLoading;
   }
 
   onAppReady() {
@@ -265,11 +337,21 @@ class ElectronReplayApp {
       this.doHandleFile(request),
     );
 
-    if (this.torrents) {
-      protocol.handle(MAGNET_PROTO, async (request: Request) =>
-        this.torrents!.doHandleBT(request),
+    protocol.handle(MAGNET_PROTO, async (request: Request) => {
+      await this.launchTorrentClient();
+
+      // special ping from wabac.js to ensure the scheme works
+      if (request.url === "magnet://localhost" && request.method === "HEAD") {
+        return new Response();
+      }
+
+      const search = new URL(request.url).search;
+
+      return Response.redirect(
+        `http://127.0.0.1:${this.torrentPort}` + search,
+        308,
       );
-    }
+    });
 
     this.origUA = sesh.getUserAgent();
 
