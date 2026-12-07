@@ -37,9 +37,6 @@ contextBridge.exposeInMainWorld("electron", {
       ipcRenderer.send("torrent-delete-item", sourceUrl);
     }
   },
-  initTorrentConfig(config: string) {
-    ipcRenderer.send("init-torrent-config", config);
-  },
 });
 
 const dbs = {};
