@@ -175,6 +175,10 @@ class Replay extends LitElement {
     if (this.iframeUrl && changedProperties.has("iframeUrl")) {
       this.waitForLoad();
 
+      if (this.iframe) {
+        this.iframe.style.colorScheme = "";
+      }
+
       const detail = { title: "Archived Page", replayTitle: false };
       this.dispatchEvent(
         new CustomEvent("update-title", {
@@ -378,7 +382,7 @@ class Replay extends LitElement {
         display: flex;
         flex-direction: column;
         height: 100%;
-        color-scheme: var(--rwp-replay-theme, light dark);
+        color-scheme: var(--rwp-replay-theme, normal);
       }
 
       .iframe-container {
