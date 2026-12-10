@@ -55,8 +55,6 @@ class RWPTorrents {
   opts: TorrentOpts = defaultTorrentOpts;
   rootDir = "";
 
-  discoverTimeout = 60000;
-
   server: http.Server;
 
   constructor() {
@@ -190,36 +188,39 @@ class RWPTorrents {
 
     const client = await this.initTorrentClient();
 
-    let torrent = await client.get(torrentData);
-
-    if (!torrent) {
-      torrent = client.add(torrentData, opts);
-    }
+    const torrent =
+      (await client.get(torrentData)) || client.add(torrentData, opts);
 
     if (torrent.ready) {
       return { torrent, isNew: false };
     }
 
-    await new Promise<void>((resolve, reject) => {
-      const cancel = setTimeout(() => {
-        torrent!.destroy({ destroyStore: true });
-        reject("timedout");
-      }, this.discoverTimeout);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        torrent.once("error", (err) => {
+          reject(err);
+        });
 
-      torrent!.on("error", () => {
-        clearTimeout(cancel);
-        torrent!.destroy({ destroyStore: true });
-        reject("errored");
+        torrent.once("ready", () => {
+          resolve();
+        });
+
+        torrent.on("noPeers", (announceType: string) => {
+          if (
+            announceType === "dht" &&
+            torrent.numPeers === 0 &&
+            !torrent.ready
+          ) {
+            reject(new Error("timedout"));
+          }
+        });
       });
 
-      torrent!.on("metadata", async () => {
-        clearTimeout(cancel);
-      });
-
-      torrent!.on("ready", () => {
-        resolve();
-      });
-    });
+      torrent.removeAllListeners("noPeers");
+    } catch (e) {
+      torrent.destroy({ destroyStore: true });
+      throw e;
+    }
 
     return { torrent, isNew: true };
   }
