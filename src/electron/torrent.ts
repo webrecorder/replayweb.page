@@ -195,32 +195,30 @@ class RWPTorrents {
       return { torrent, isNew: false };
     }
 
-    try {
-      await new Promise<void>((resolve, reject) => {
-        torrent.once("error", (err) => {
-          reject(err);
-        });
-
-        torrent.once("ready", () => {
-          resolve();
-        });
-
-        torrent.on("noPeers", (announceType: string) => {
-          if (
-            announceType === "dht" &&
-            torrent.numPeers === 0 &&
-            !torrent.ready
-          ) {
-            reject(new Error("timedout"));
-          }
-        });
+    await new Promise<void>((resolve, reject) => {
+      torrent.once("error", (err) => {
+        torrent.destroy({ destroyStore: true });
+        reject(err);
       });
 
-      torrent.removeAllListeners("noPeers");
-    } catch (e) {
-      torrent.destroy({ destroyStore: true });
-      throw e;
-    }
+      torrent.once("ready", () => {
+        resolve();
+      });
+
+      torrent.on("noPeers", (announceType: string) => {
+        if (
+          announceType === "dht" &&
+          torrent.numPeers === 0 &&
+          !torrent.ready
+        ) {
+          torrent.destroy({ destroyStore: true });
+          reject(new Error("timedout"));
+        }
+      });
+    });
+
+    torrent.removeAllListeners("noPeers");
+    torrent.removeAllListeners("error");
 
     return { torrent, isNew: true };
   }
