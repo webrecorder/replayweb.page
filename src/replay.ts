@@ -175,15 +175,6 @@ class Replay extends LitElement {
     if (this.iframeUrl && changedProperties.has("iframeUrl")) {
       this.waitForLoad();
 
-      // if colorScheme was set by wombat on iframe, clear it
-      // here on pagehide
-      if (this.iframe?.style.colorScheme) {
-        const iframe = this.iframe;
-        iframe.contentWindow?.addEventListener("pagehide", () => {
-          iframe.style.colorScheme = "";
-        });
-      }
-
       const detail = { title: "Archived Page", replayTitle: false };
       this.dispatchEvent(
         new CustomEvent("update-title", {
