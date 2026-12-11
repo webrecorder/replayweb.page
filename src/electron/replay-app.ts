@@ -145,7 +145,7 @@ class ElectronReplayApp {
       app.quit();
     } else {
       app.on("second-instance", (_, commandLine) => {
-        console.log("second instance command line", commandLine);
+        console.log("opening new window for cmd:", commandLine);
         // Just create a new window in case of second instance request
         this.createMainWindow(commandLine);
       });
@@ -594,14 +594,15 @@ class ElectronReplayApp {
   }
 
   getOpenUrl(argv: string[]) {
-    const parsed = minimist(argv.slice(process.defaultApp ? 2 : 1));
+    const args = argv.slice(process.defaultApp ? 2 : 1);
+    const parsed = minimist(args);
 
     const filename: string =
       this.openNextFile ||
       parsed.filename ||
       parsed.f ||
-      (parsed._.length &&
-        parsed._.find((arg) => !arg.startsWith("-") && arg !== "."));
+      // fallback to first non '--' and '.' arg
+      args.find((arg) => !arg.startsWith("-") && arg !== ".");
 
     this.openNextFile = null;
 
