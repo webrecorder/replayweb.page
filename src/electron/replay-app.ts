@@ -145,6 +145,7 @@ class ElectronReplayApp {
       app.quit();
     } else {
       app.on("second-instance", (_, commandLine) => {
+        console.log("second instance command line", commandLine);
         // Just create a new window in case of second instance request
         this.createMainWindow(commandLine);
       });
@@ -599,7 +600,8 @@ class ElectronReplayApp {
       this.openNextFile ||
       parsed.filename ||
       parsed.f ||
-      (parsed._.length && parsed._[0]);
+      (parsed._.length &&
+        parsed._.find((arg) => !arg.startsWith("-") && arg !== "."));
 
     this.openNextFile = null;
 
