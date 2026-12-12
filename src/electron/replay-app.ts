@@ -9,6 +9,8 @@ import {
   protocol,
   screen,
   shell,
+  utilityProcess,
+  type UtilityProcess,
 } from "electron";
 
 import path from "path";
@@ -25,15 +27,20 @@ import mime from "mime-types";
 import url from "url";
 
 import minimist from "minimist";
-
-//global.Headers = Headers;
-//global.fetch = fetch;
+import type {
+  TorrentDeleteData,
+  TorrentInitData,
+  TorrentOpts,
+} from "./torrent-types";
+import { notFound, parseRange } from "./utils";
 
 const STATIC_PREFIX = "http://localhost:5471/";
 
 const REPLAY_PREFIX = STATIC_PREFIX + "w/";
 
 const FILE_PROTO = "file2";
+const MAGNET_PROTO = "magnet";
+const BT_PROTO = "bt";
 
 const URL_RX = /([^/]+)\/([\d]+)(?:\w\w_)?\/(.*)$/;
 
@@ -61,11 +68,42 @@ class ElectronReplayApp {
 
   origUA: string | null = null;
 
-  hasAutoUpdate = false;
+  torrentChild: UtilityProcess | null = null;
+  torrentPort = 0;
+
+  torrentClientLoading: Promise<void> | null = null;
+
+  torrentsDir = "";
+  torrentOpts: TorrentOpts | null = null;
 
   constructor({ staticPath = "./", profileName = "" } = {}) {
     this.staticContentPath = staticPath;
     this.profileName = profileName;
+
+    ipcMain.on(
+      "torrent-init",
+      (event, torrentsDir: string, opts: TorrentOpts) => {
+        this.torrentsDir = path.join(
+          app.getPath("downloads"),
+          torrentsDir || "rwp-torrents",
+        );
+        this.torrentOpts = opts;
+        if (this.torrentChild?.pid) {
+          this.onInitTorrents();
+        }
+      },
+    );
+
+    ipcMain.on("torrent-delete-item", (event, magnetUrl: string) => {
+      if (!this.torrentChild?.pid) {
+        return;
+      }
+      const msg: TorrentDeleteData = {
+        type: "torrent-delete-item",
+        magnetUrl,
+      };
+      this.torrentChild.postMessage(msg);
+    });
   }
 
   get mainWindowWebPreferences() {
@@ -84,6 +122,18 @@ class ElectronReplayApp {
     return "index.html";
   }
 
+  onInitTorrents() {
+    if (!this.torrentChild || !this.torrentsDir || !this.torrentOpts) {
+      return;
+    }
+    const msg: TorrentInitData = {
+      type: "torrent-init",
+      torrentsDir: this.torrentsDir,
+      opts: this.torrentOpts,
+    };
+    this.torrentChild.postMessage(msg);
+  }
+
   init() {
     // Single instance check
     const gotTheLock = app.requestSingleInstanceLock();
@@ -95,13 +145,14 @@ class ElectronReplayApp {
       app.quit();
     } else {
       app.on("second-instance", (_, commandLine) => {
+        console.log("opening new window for cmd:", commandLine);
         // Just create a new window in case of second instance request
         this.createMainWindow(commandLine);
       });
     }
 
-    console.log("app path", this.appPath);
     console.log("dir name", __dirname);
+    console.log("app path", this.appPath);
     console.log("proj path", this.projPath);
 
     console.log("app data", app.getPath("appData"));
@@ -114,11 +165,27 @@ class ElectronReplayApp {
       app.commandLine.appendSwitch("--gtk-version", "3");
     }
 
+    app.commandLine.appendSwitch("log-level", "3");
+
     if (this.profileName) {
       app.setPath(
         "userData",
         path.join(app.getPath("appData"), this.profileName),
       );
+    }
+
+    if (!process.defaultApp) {
+      app.setAsDefaultProtocolClient(MAGNET_PROTO);
+      app.setAsDefaultProtocolClient(BT_PROTO);
+    } else {
+      if (process.argv.length >= 2) {
+        app.setAsDefaultProtocolClient(MAGNET_PROTO, process.execPath, [
+          path.resolve(process.argv[1]),
+        ]);
+        app.setAsDefaultProtocolClient(BT_PROTO, process.execPath, [
+          path.resolve(process.argv[1]),
+        ]);
+      }
     }
 
     protocol.registerSchemesAsPrivileged([
@@ -134,11 +201,32 @@ class ElectronReplayApp {
           stream: true,
         },
       },
+      {
+        scheme: MAGNET_PROTO,
+        privileges: {
+          standard: false,
+          secure: true,
+          bypassCSP: true,
+          allowServiceWorkers: true,
+          supportFetchAPI: true,
+          corsEnabled: true,
+          stream: true,
+        },
+      },
     ]);
 
     app.on("will-finish-launching", () => {
       app.on("open-file", (event, filePath) => {
+        event.preventDefault();
         this.openNextFile = filePath;
+        if (this.mainWindow) {
+          this.createMainWindow(process.argv);
+        }
+      });
+
+      app.on("open-url", (event, url: string) => {
+        event.preventDefault();
+        this.openNextFile = url;
         if (this.mainWindow) {
           this.createMainWindow(process.argv);
         }
@@ -157,29 +245,15 @@ class ElectronReplayApp {
 
     // Quit when all windows are closed.
     app.on("window-all-closed", () => {
-      // On macOS it is common for applications and their menu bar
-      // to stay active until the user quits explicitly with Cmd + Q
-      //if (process.platform !== 'darwin')
       app.quit();
     });
 
-    let isUpdating = false;
-
     app.on("before-quit", (event: Event) => {
-      if (isUpdating) {
-        console.log("app before-quit: already installing update");
-        return;
-      }
-
-      //install the autoupdate and let autoUpdater exit
-      if (this.hasAutoUpdate) {
+      if (this.torrentChild?.pid) {
         event.preventDefault();
-        isUpdating = true;
-
-        console.log("app before-quit: install update and quit");
-
-        setImmediate(() => {
-          autoUpdater.quitAndInstall();
+        this.torrentChild.postMessage({ type: "quit" });
+        this.torrentChild.once("exit", () => {
+          app.quit();
         });
       }
     });
@@ -189,21 +263,42 @@ class ElectronReplayApp {
     const version = app.getVersion();
     const isPrerelease = /-(alpha|beta|rc)/i.test(version);
 
-    console.log(`Current Version: ${version} - Prerelease? ${isPrerelease}`);
+    log.transports.file.level = "info";
+    autoUpdater.logger = log;
+
+    log.info(`Current Version: ${version} - Prerelease? ${isPrerelease}`);
 
     if (isPrerelease) {
       autoUpdater.allowPrerelease = true;
     }
+    autoUpdater.allowDowngrade = false;
 
-    autoUpdater.logger = log;
-    // @ts-expect-error - TS2339 - Property 'transports' does not exist on type 'Logger'.
-    autoUpdater.logger.transports.file.level = "info";
-    void autoUpdater.checkForUpdatesAndNotify();
-
-    autoUpdater.on("update-downloaded", () => {
-      console.log("autoupdater found update!");
-      this.hasAutoUpdate = true;
+    autoUpdater.checkForUpdatesAndNotify().catch((err) => {
+      log.warn("Auto-update check failed:", err);
     });
+  }
+
+  async launchTorrentClient() {
+    if (!this.torrentClientLoading) {
+      this.torrentClientLoading = new Promise<void>((resolve) => {
+        this.torrentChild = utilityProcess.fork(
+          path.join(__dirname, "torrent.js"),
+        );
+        this.torrentChild.on("message", (data) => {
+          if (data.type === "torrent-server-started") {
+            this.torrentPort = data.port;
+            resolve();
+            this.onInitTorrents();
+          }
+        });
+
+        this.torrentChild.on("exit", () => {
+          this.torrentClientLoading = null;
+          this.torrentChild = null;
+        });
+      });
+    }
+    return this.torrentClientLoading;
   }
 
   onAppReady() {
@@ -239,6 +334,23 @@ class ElectronReplayApp {
       this.doHandleFile(request),
     );
 
+    protocol.handle(MAGNET_PROTO, async (request: Request) => {
+      // ensure torrent process is running
+      await this.launchTorrentClient();
+
+      // special ping from wabac.js to ensure the scheme works
+      if (request.url === "magnet://localhost" && request.method === "HEAD") {
+        return new Response();
+      }
+
+      const search = new URL(request.url).search;
+
+      return Response.redirect(
+        `http://127.0.0.1:${this.torrentPort}/torrent` + search,
+        308,
+      );
+    });
+
     this.origUA = sesh.getUserAgent();
 
     this.mainWindow = this.createMainWindow(process.argv);
@@ -267,12 +379,12 @@ class ElectronReplayApp {
       const stat = await fs.promises.lstat(filename);
 
       if (!stat.isFile()) {
-        return this.notFound(filename);
+        return notFound(filename);
       }
 
       const size = stat.size;
 
-      const { status, start, end } = this.parseRange(reqHeaders, headers, size);
+      const { status, start, end } = parseRange(reqHeaders, headers, size);
 
       const data =
         request.method === "HEAD"
@@ -282,12 +394,12 @@ class ElectronReplayApp {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any
       return new Response(data as any, { status, headers });
     } else {
-      return this.notFound("No Resource Specified");
+      return notFound("No Resource Specified");
     }
   }
 
   async doIntercept(request: Request): Promise<Response> {
-    console.log(`${request.method} ${request.url} from ${request.referrer}`);
+    //console.log(`${request.method} ${request.url} from ${request.referrer}`);
 
     // if local server
     if (request.url.startsWith(STATIC_PREFIX)) {
@@ -323,7 +435,7 @@ class ElectronReplayApp {
         if (mimeType) {
           const fullPath = path.join(this.staticContentPath, filename);
 
-          console.log("fullPath: " + fullPath);
+          //console.log("fullPath: " + fullPath);
 
           const data = fs.createReadStream(fullPath);
 
@@ -335,7 +447,7 @@ class ElectronReplayApp {
         }
       }
 
-      return this.notFound(request.url);
+      return notFound(request.url);
     }
 
     // possible 'live leak' attempt, return archived version, if any
@@ -373,15 +485,6 @@ class ElectronReplayApp {
     return new Response(data, { status, headers: response.headers });
   }
 
-  notFound(url: string) {
-    console.log("not found: " + url);
-    const headers = { "Content-Type": 'text/html; charset="utf-8"' };
-    return new Response(
-      `Sorry, the url <b>${url}</b> could not be found in this archive.`,
-      { status: 404, headers },
-    );
-  }
-
   async resolveArchiveResponse(
     request: Request,
     urlOverride?: string,
@@ -401,7 +504,7 @@ class ElectronReplayApp {
         payload,
       ) => {
         if (status === 404 && !payload) {
-          return this.notFound(url);
+          return notFound(url);
         } else {
           console.log("got response for: " + url);
         }
@@ -440,7 +543,7 @@ class ElectronReplayApp {
 
           if (status === 206 || status === 200) {
             headers = new Headers(response.headers);
-            const res = this.parseRange(request.headers, headers, data.length);
+            const res = parseRange(request.headers, headers, data.length);
             const { start, end } = res;
             status = res.status;
             if (start !== undefined) {
@@ -448,7 +551,7 @@ class ElectronReplayApp {
             }
           }
 
-          resolve(new Response(data, { status, headers }));
+          resolve(new Response(data as BodyInit, { status, headers }));
         } catch (e) {
           console.warn(e);
         }
@@ -466,28 +569,6 @@ class ElectronReplayApp {
     }
 
     return p;
-  }
-
-  parseRange(reqHeaders: Headers, headers: Headers, size: number) {
-    let status = 200;
-    const range = reqHeaders.get("range");
-
-    if (!range) {
-      headers.set("content-length", "" + size);
-      return { status };
-    }
-
-    const m = range.match(/bytes=([\d]+)-([\d]*)/);
-    if (!m) {
-      return { status };
-    }
-
-    const start = Number(m[1]);
-    const end = m[2] ? Number(m[2]) : size - 1;
-    status = 206;
-    headers.set("content-range", `bytes ${start}-${end}/${size}`);
-    headers.set("content-length", `${end - start + 1}`);
-    return { status, start, end };
   }
 
   createMainWindow(argv: string[]) {
@@ -513,13 +594,15 @@ class ElectronReplayApp {
   }
 
   getOpenUrl(argv: string[]) {
-    const parsed = minimist(argv.slice(process.defaultApp ? 2 : 1));
+    const args = argv.slice(process.defaultApp ? 2 : 1);
+    const parsed = minimist(args);
 
-    const filename =
+    const filename: string =
       this.openNextFile ||
       parsed.filename ||
       parsed.f ||
-      (parsed._.length && parsed._[0]);
+      // fallback to first non '--' and '.' arg
+      args.find((arg) => !arg.startsWith("-") && arg !== ".");
 
     this.openNextFile = null;
 
@@ -527,7 +610,10 @@ class ElectronReplayApp {
 
     if (filename) {
       const sourceParams = new URLSearchParams();
-      sourceParams.set("source", "file://" + filename);
+      const source = filename.match(/^(https?:\/\/|file:\/\/|magnet:|bt:)/)
+        ? filename
+        : "file://" + filename;
+      sourceParams.set("source", source);
       sourceString = "?" + sourceParams.toString();
 
       const urlParams = new URLSearchParams();
