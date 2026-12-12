@@ -82,7 +82,7 @@ const electronMainConfig = (/*env, argv*/) => {
     mode: "production",
     entry: {
       electron: "./src/electron/main.ts",
-      torrent: "./src/electron/torrent.ts"
+      torrent: "./src/electron/torrent.ts",
     },
     optimization,
     module: { unknownContextCritical: false, exprContextCritical: false },

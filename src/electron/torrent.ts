@@ -59,16 +59,20 @@ class RWPTorrents {
 
   constructor() {
     process.parentPort.on("message", async (event: MessageEvent) => {
-      const type = event.data?.type;
+      try {
+        const type = event.data?.type;
 
-      if (type === "torrent-init") {
-        await this.loadTorrents(event.data as TorrentInitData);
-      } else if (type === "torrent-update-config") {
-        await this.onUpdateTorrentItem(event.data as TorrentUpdateData);
-      } else if (type === "torrent-delete-item") {
-        await this.onDeleteTorrentItem(event.data as TorrentDeleteData);
-      } else if (type === "quit") {
-        await this.quit();
+        if (type === "torrent-init") {
+          await this.loadTorrents(event.data as TorrentInitData);
+        } else if (type === "torrent-update-config") {
+          await this.onUpdateTorrentItem(event.data as TorrentUpdateData);
+        } else if (type === "torrent-delete-item") {
+          await this.onDeleteTorrentItem(event.data as TorrentDeleteData);
+        } else if (type === "quit") {
+          await this.quit();
+        }
+      } catch (e) {
+        console.warn("exception in torrent event handler", event.data, e);
       }
     });
 
@@ -99,7 +103,16 @@ class RWPTorrents {
     this.loaded = true;
     this.rootDir = torrentsDir;
     console.log(`Checking persisted torrents, downloads dir: ${this.rootDir}`);
-    const entries = await readdir(this.rootDir, { withFileTypes: true });
+
+    let entries = null;
+
+    try {
+      entries = await readdir(this.rootDir, { withFileTypes: true });
+    } catch (e) {
+      // downloads dir likely doesn't exist yet, just return
+      console.log("Done, no torrent downloads dir found");
+      return;
+    }
 
     let count = 0;
 
