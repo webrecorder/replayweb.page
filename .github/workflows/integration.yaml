@@ -29,8 +29,22 @@ jobs:
       - name: Yarn Build
         run: yarn build
 
+      - name: Get installed Playwright version
+        id: playwright-version
+        run: |
+          echo "PLAYWRIGHT_VERSION=$(yarn info @playwright/test --json | jq .children.Version -r)" >> $GITHUB_ENV
+
+      - name: Cache playwright binaries
+        uses: actions/cache@v6
+        id: playwright-cache
+        with:
+          path: |
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ env.PLAYWRIGHT_VERSION }}
+
       - name: Playwright Install Browsers
         run: yarn playwright install --with-deps
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
 
       - uses: actions/setup-python@v4
         with:
