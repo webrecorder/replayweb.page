@@ -39,7 +39,7 @@ type TorrentSettings = {
 
 const defaultTorrentOpts: TorrentOpts = {
   uploadLimit: -1,
-  persist: false,
+  persist: true,
   fullDL: false,
 };
 
@@ -324,28 +324,39 @@ class RWPTorrents {
     }
   }
 
-  notFound(resp: ServerResponse, msg: string) {
+  errorResponse(
+    resp: ServerResponse,
+    msg: string,
+    statusCode = 404,
+    statusStr = "Not Found",
+  ) {
     resp.setHeader("Content-Type", 'text/html; charset="utf-8"');
-    resp.writeHead(404, "Not Found");
-    resp.end(`Sorry, this resource was not found: <b>${msg}</b>`);
+    resp.writeHead(statusCode, statusStr, {
+      "Content-Length": msg.length + "",
+      "Content-Type": "text/html",
+    });
+    resp.end(msg);
   }
 
   async handleRequest(req: IncomingMessage, resp: ServerResponse) {
     // shutting down, just return 500, may happen briefly during shutdown
     if (this.shutdown) {
-      resp.writeHead(500, "Shutting down");
-      resp.end();
-      return;
+      return this.errorResponse(
+        resp,
+        "Torrent Client Shutting Down",
+        500,
+        "Server Error",
+      );
     }
 
     if (!req.url?.startsWith("/torrent?")) {
-      return this.notFound(resp, "not found");
+      return this.errorResponse(resp, "Invalid Torrent URL");
     }
 
     const url = new URL("http://localhost" + req.url);
 
     if (!url.search) {
-      return this.notFound(resp, "invalid 'magnet:' link");
+      return this.errorResponse(resp, "Invalid 'magnet:' link");
     }
 
     try {
@@ -371,7 +382,8 @@ class RWPTorrents {
 
       if (!wacz) {
         console.log(torrent.files.map((x) => x.path, filename));
-        return this.notFound(resp, "No WACZ found in torrent");
+        await this.doRemoveTorrent(torrent, settings);
+        return this.errorResponse(resp, "No .wacz file found in this torrent");
       }
 
       if (isNew) {
@@ -430,7 +442,7 @@ class RWPTorrents {
         resp.end();
       }
     } catch (e: unknown) {
-      return this.notFound(
+      return this.errorResponse(
         resp,
         "Torrent not found: " + (e as Error).toString(),
       );
