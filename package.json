@@ -1,7 +1,7 @@
 {
   "name": "replaywebpage",
   "productName": "ReplayWeb.page",
-  "version": "2.6.0-beta.2",
+  "version": "2.6.0-beta.3",
   "description": "Serverless Web Archive Replay",
   "repository": "https://github.com/webrecorder/replayweb.page",
   "homepage": "https://replayweb.page/",
@@ -22,8 +22,8 @@
   "dependencies": {
     "@fortawesome/fontawesome-free": "^5.15.4",
     "@shoelace-style/shoelace": "~2.15.1",
-    "@webrecorder/wabac": "^2.28.3",
     "@types/webtorrent": "^3.0.0",
+    "@webrecorder/wabac": "2.29.0-beta.0",
     "bulma": "^0.9.3",
     "create-torrent": "^6.1.0",
     "electron-log": "^4.4.1",
