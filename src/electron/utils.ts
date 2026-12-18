@@ -1,3 +1,5 @@
+export const DEFAULT_TORRENTS_DIR = "web-archive-torrents";
+
 export function parseRangeRaw(range: string, size: number) {
   let status = 200;
   if (!range) {

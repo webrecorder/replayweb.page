@@ -32,7 +32,7 @@ import type {
   TorrentInitData,
   TorrentOpts,
 } from "./torrent-types";
-import { notFound, parseRange } from "./utils";
+import { DEFAULT_TORRENTS_DIR, notFound, parseRange } from "./utils";
 
 const STATIC_PREFIX = "http://localhost:5471/";
 
@@ -85,7 +85,7 @@ class ElectronReplayApp {
       (event, torrentsDir: string, opts: TorrentOpts) => {
         this.torrentsDir = path.join(
           app.getPath("downloads"),
-          torrentsDir || "rwp-torrents",
+          torrentsDir || DEFAULT_TORRENTS_DIR,
         );
         this.torrentOpts = opts;
         if (this.torrentChild?.pid) {

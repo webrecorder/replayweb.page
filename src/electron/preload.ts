@@ -6,6 +6,7 @@ import { type IpcRendererEvent } from "electron";
 import { sep as pathSep } from "node:path";
 
 import { ipcRenderer, contextBridge, webUtils } from "electron";
+import { DEFAULT_TORRENTS_DIR } from "./utils";
 
 const FILE_SCHEME = "file://";
 const CUSTOM_FILE_SCHEME = "file2://";
@@ -45,7 +46,7 @@ const loader = new CollectionLoader();
 
 ipcRenderer.send(
   "torrent-init",
-  localStorage.getItem("torrentsDir") || "rwp-torrents",
+  localStorage.getItem("torrentsDir") || DEFAULT_TORRENTS_DIR,
   {},
 );
 
