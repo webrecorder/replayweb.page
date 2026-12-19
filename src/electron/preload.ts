@@ -38,6 +38,12 @@ contextBridge.exposeInMainWorld("electron", {
       ipcRenderer.send("torrent-delete-item", sourceUrl);
     }
   },
+
+  onAddItem(sourceUrl: string) {
+    if (sourceUrl.startsWith("magnet:")) {
+      ipcRenderer.send("torrent-add-item", sourceUrl);
+    }
+  },
 });
 
 const dbs = {};

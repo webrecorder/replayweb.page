@@ -28,6 +28,7 @@ import url from "url";
 
 import minimist from "minimist";
 import type {
+  TorrentAddData,
   TorrentDeleteData,
   TorrentInitData,
   TorrentOpts,
@@ -100,6 +101,17 @@ class ElectronReplayApp {
       }
       const msg: TorrentDeleteData = {
         type: "torrent-delete-item",
+        magnetUrl,
+      };
+      this.torrentChild.postMessage(msg);
+    });
+
+    ipcMain.on("torrent-add-item", (event, magnetUrl: string) => {
+      if (!this.torrentChild?.pid) {
+        return;
+      }
+      const msg: TorrentAddData = {
+        type: "torrent-add-item",
         magnetUrl,
       };
       this.torrentChild.postMessage(msg);

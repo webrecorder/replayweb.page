@@ -12,6 +12,7 @@ import type {
   TorrentInitData,
   TorrentUpdateData,
   TorrentOpts,
+  TorrentAddData,
 } from "./torrent-types";
 
 import { announceList } from "create-torrent";
@@ -31,6 +32,10 @@ type RealTorrentFile = TorrentFile & {
   stream: ({ start, end }: { start?: number; end?: number }) => ReadableStream;
 };
 
+type RealTorrent = Torrent & {
+  destroyed: boolean;
+};
+
 type TorrentSettings = {
   opts: TorrentOpts;
   magnetUrl: string;
@@ -39,7 +44,7 @@ type TorrentSettings = {
 
 const defaultTorrentOpts: TorrentOpts = {
   uploadLimit: -1,
-  persist: true,
+  persist: false,
   fullDL: false,
 };
 
@@ -69,6 +74,8 @@ class RWPTorrents {
           await this.onUpdateTorrentItem(event.data as TorrentUpdateData);
         } else if (type === "torrent-delete-item") {
           await this.onDeleteTorrentItem(event.data as TorrentDeleteData);
+        } else if (type === "torrent-add-item") {
+          await this.onAddTorrentItem(event.data as TorrentAddData);
         } else if (type === "quit") {
           await this.quit();
         }
@@ -281,6 +288,41 @@ class RWPTorrents {
     }
   }
 
+  private async onAddTorrentItem({ magnetUrl }: TorrentAddData) {
+    // torrent should have already been loaded, but can update/mark as persistent
+    if (this.shutdown) {
+      return;
+    }
+
+    if (!this.client) {
+      await this.quit();
+      return;
+    }
+
+    const torrent = await this.client.get(magnetUrl);
+
+    if (!torrent) {
+      console.warn(`No such torrent to make persistent: ${magnetUrl}`);
+      return;
+    }
+
+    const infoHash = torrent.infoHash;
+
+    const settings = this.activeTorrents.get(infoHash);
+
+    if (!settings) {
+      console.log(`No torrent settings for: ${infoHash}`);
+      return;
+    }
+
+    if (!settings.opts.persist) {
+      settings.opts.persist = true;
+      const torrentDir = path.join(this.rootDir, infoHash);
+      await this.saveTorrentSettings(torrentDir, torrent, settings);
+      console.log(`Torrent item loaded in app, marked persistent: ${infoHash}`);
+    }
+  }
+
   private async onDeleteTorrentItem({ magnetUrl }: TorrentDeleteData) {
     if (this.shutdown) {
       return;
@@ -313,6 +355,11 @@ class RWPTorrents {
 
   private async doRemoveTorrent(torrent: Torrent, settings: TorrentSettings) {
     console.log(`Deleting torrent for settings: ${JSON.stringify(settings)}`);
+
+    if ((torrent as RealTorrent).destroyed) {
+      console.log("Already removed");
+      return;
+    }
 
     const torrentDir = path.join(this.rootDir, torrent.infoHash);
 
@@ -369,9 +416,15 @@ class RWPTorrents {
 
       const parsedTorrent = await parseTorrent(magnetUrl);
 
-      let settings: TorrentSettings = { opts: this.opts, magnetUrl, files: [] };
+      const infoHash = parsedTorrent.infoHash;
 
-      const torrentDir = path.join(this.rootDir, parsedTorrent.infoHash);
+      const settings: TorrentSettings = this.activeTorrents.get(infoHash) || {
+        opts: this.opts,
+        magnetUrl,
+        files: [],
+      };
+
+      const torrentDir = path.join(this.rootDir, infoHash);
 
       await mkdir(torrentDir, { recursive: true });
 
@@ -393,13 +446,12 @@ class RWPTorrents {
 
       if (isNew) {
         console.log("Add Torrent", req.url);
-      } else {
-        settings = this.activeTorrents.get(torrent.infoHash) || settings;
-      }
 
+        this.activeTorrents.set(infoHash, settings);
+      }
       // check if this file is not yet in the list of files
       if (settings.files.indexOf(wacz.path) === -1) {
-        console.log(`Using WACZ: ${torrent.infoHash}/${wacz.path}`);
+        console.log(`Using WACZ: ${infoHash}/${wacz.path}`);
 
         // download WACZ fully
         if (settings.opts.fullDL) {
@@ -407,21 +459,8 @@ class RWPTorrents {
         }
 
         settings.files.push(wacz.path);
-      }
 
-      // save torrent and settings
-      try {
-        await writeFile(path.join(torrentDir, ".torrent"), torrent.torrentFile);
-        await writeFile(
-          path.join(torrentDir, ".torrent.settings.json"),
-          JSON.stringify(settings, null, 2),
-        );
-        this.activeTorrents.set(torrent.infoHash, settings);
-      } catch (e) {
-        console.warn(
-          `Could not persist torrent file for ${torrent.infoHash}`,
-          e,
-        );
+        await this.saveTorrentSettings(torrentDir, torrent, settings);
       }
 
       const range = req.headers.range;
@@ -452,6 +491,18 @@ class RWPTorrents {
         "Torrent not found: " + (e as Error).toString(),
       );
     }
+  }
+
+  async saveTorrentSettings(
+    torrentDir: string,
+    torrent: Torrent,
+    settings: TorrentSettings,
+  ) {
+    await writeFile(path.join(torrentDir, ".torrent"), torrent.torrentFile);
+    await writeFile(
+      path.join(torrentDir, ".torrent.settings.json"),
+      JSON.stringify(settings, null, 2),
+    );
   }
 
   matchWACZ(files: TorrentFile[], filename: string | null) {
@@ -490,10 +541,6 @@ class RWPTorrents {
   private async quit() {
     const client = this.client;
 
-    const closeServer = new Promise<void>((resolve) =>
-      this.server.close(() => resolve()),
-    );
-
     if (client) {
       console.log("starting torrent client shutdown");
       this.shutdown = true;
@@ -523,7 +570,6 @@ class RWPTorrents {
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
 
-    await closeServer;
     console.log("Torrent process exiting");
     process.exit(0);
   }

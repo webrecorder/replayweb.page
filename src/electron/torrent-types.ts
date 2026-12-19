@@ -20,3 +20,8 @@ export type TorrentDeleteData = {
   type: "torrent-delete-item";
   magnetUrl: string;
 };
+
+export type TorrentAddData = {
+  type: "torrent-add-item";
+  magnetUrl: string;
+};

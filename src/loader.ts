@@ -37,6 +37,7 @@ const NO_ANIM_STATES: LoadingState[] = [
 declare let window: Window & {
   electron?: {
     getFileLoadUrl: (sourceUrl: string) => string;
+    onAddItem: (sourceUrl: string) => string;
   };
 };
 
@@ -105,6 +106,7 @@ class Loader extends LitElement {
           error?: string;
           fileHandle: FileSystemHandle | null;
           currentSize?: number;
+          sourceUrl?: string;
           totalSize?: number;
           extraMsg?: string;
         }>,
@@ -155,6 +157,9 @@ class Loader extends LitElement {
                 }
               }
               this.worker = null;
+              if (IS_APP && window.electron) {
+                window.electron.onAddItem(event.data.sourceUrl);
+              }
             }
             break;
         }
