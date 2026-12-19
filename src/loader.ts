@@ -158,7 +158,7 @@ class Loader extends LitElement {
               }
               this.worker = null;
               if (IS_APP && window.electron) {
-                window.electron.onAddItem(event.data.sourceUrl);
+                window.electron.onAddItem(event.data.sourceUrl || "");
               }
             }
             break;
