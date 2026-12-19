@@ -450,7 +450,7 @@ class RWPTorrents {
   }
 
   matchWACZ(files: TorrentFile[], filename: string | null) {
-    if (filename) {
+    if (filename?.endsWith(".wacz")) {
       for (const file of files) {
         if (file.path === filename) {
           return file as RealTorrentFile;
