@@ -1,0 +1,582 @@
+import path from "path";
+import { type MessageEvent } from "electron";
+
+import crypto from "crypto";
+import http, { type IncomingMessage, type ServerResponse } from "http";
+
+import { mkdir, readdir, readFile, rm, writeFile } from "fs/promises";
+
+import WebTorrent, { type Torrent, type TorrentFile } from "webtorrent";
+import type {
+  TorrentDeleteData,
+  TorrentInitData,
+  TorrentUpdateData,
+  TorrentOpts,
+  TorrentAddData,
+} from "./torrent-types";
+
+import { announceList } from "create-torrent";
+import parseTorrent, { type Instance } from "parse-torrent";
+import { parseRangeRaw } from "./utils";
+import { pipeline } from "stream/promises";
+import { type AddressInfo } from "net";
+
+const VERSION = __VERSION__;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(globalThis as any).WEBTORRENT_ANNOUNCE = (announceList as string[][]).map(
+  (x) => x[0],
+);
+
+type RealTorrentFile = TorrentFile & {
+  stream: ({ start, end }: { start?: number; end?: number }) => ReadableStream;
+};
+
+type RealTorrent = Torrent & {
+  destroyed: boolean;
+};
+
+type TorrentSettings = {
+  opts: TorrentOpts;
+  magnetUrl: string;
+  files: string[];
+};
+
+const defaultTorrentOpts: TorrentOpts = {
+  uploadLimit: -1,
+  persist: false,
+  fullDL: false,
+};
+
+// ============================================================================
+class RWPTorrents {
+  client: WebTorrent | null = null;
+
+  loaded = false;
+  shutdown = false;
+
+  activeTorrents = new Map<string, TorrentSettings>();
+
+  opts: TorrentOpts = defaultTorrentOpts;
+  rootDir = "";
+
+  server: http.Server;
+
+  constructor() {
+    process.parentPort.on("message", async (event: MessageEvent) => {
+      let type;
+      try {
+        type = event.data?.type;
+
+        if (type === "torrent-init") {
+          await this.loadTorrents(event.data as TorrentInitData);
+        } else if (type === "torrent-update-config") {
+          await this.onUpdateTorrentItem(event.data as TorrentUpdateData);
+        } else if (type === "torrent-delete-item") {
+          await this.onDeleteTorrentItem(event.data as TorrentDeleteData);
+        } else if (type === "torrent-add-item") {
+          await this.onAddTorrentItem(event.data as TorrentAddData);
+        } else if (type === "quit") {
+          await this.quit();
+        }
+      } catch (e) {
+        console.warn("exception in torrent event handler", event.data, e);
+        if (type === "quit") {
+          console.log("Torrent process exiting with: exit code 1");
+          process.exit(1);
+        }
+      }
+    });
+
+    this.server = http.createServer(async (req, resp) =>
+      this.handleRequest(req, resp),
+    );
+
+    // Allow connections only from localhost
+    this.server.listen(0, "127.0.0.1", () => {
+      const { port } = this.server.address() as AddressInfo;
+      if (port) {
+        console.log("Torrent Server Started", port);
+        process.parentPort.postMessage({
+          type: "torrent-server-started",
+          port,
+        });
+      }
+    });
+  }
+
+  async loadTorrents({ torrentsDir, opts }: TorrentInitData) {
+    this.opts = { ...defaultTorrentOpts, ...opts };
+
+    if (this.loaded) {
+      return;
+    }
+
+    this.loaded = true;
+    this.rootDir = torrentsDir;
+    console.log(`Checking persisted torrents, downloads dir: ${this.rootDir}`);
+
+    let entries = null;
+
+    try {
+      entries = await readdir(this.rootDir, { withFileTypes: true });
+    } catch (e) {
+      // downloads dir likely doesn't exist yet, just return
+      console.log("Done, no torrent downloads dir found");
+      return;
+    }
+
+    let count = 0;
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) {
+        continue;
+      }
+
+      const curr = path.join(this.rootDir, entry.name);
+
+      let loaded = false;
+
+      try {
+        loaded = await this.loadTorrent(curr);
+        count++;
+      } catch (e) {
+        console.log(`error loading torrent ${entry.name}, will delete`, e);
+      }
+
+      if (!loaded) {
+        console.log(`Removing unpersisted torrent: ${entry.name}`);
+        this.activeTorrents.delete(entry.name);
+        await rm(curr, { recursive: true, force: true });
+      }
+    }
+
+    console.log(`Done, ${count} persistent torrents found`);
+  }
+
+  async loadTorrent(torrentDir: string) {
+    const torrentData = await readFile(path.join(torrentDir, ".torrent"));
+
+    const settingsStr = await readFile(
+      path.join(torrentDir, ".torrent.settings.json"),
+      {
+        encoding: "utf-8",
+      },
+    );
+
+    const settings = JSON.parse(settingsStr) as TorrentSettings;
+
+    // remove non-persistent torrents
+    if (!settings.opts.persist) {
+      return false;
+    }
+
+    const { torrent, isNew } = await this.doAddTorrent(
+      torrentDir,
+      torrentData,
+      settings.opts.uploadLimit,
+    );
+
+    if (isNew && settings.opts.fullDL) {
+      for (const file of settings.files) {
+        const wacz = this.matchWACZ(torrent.files, file);
+        if (wacz) {
+          wacz.select();
+          console.log(
+            `Fulling Loading WACZ: ${torrent.infoHash}/${wacz.path} from ${settings.magnetUrl}`,
+          );
+        } else {
+          console.warn(
+            `WACZ not found: ${file}, but torrent loaded ${settings.magnetUrl}`,
+          );
+        }
+      }
+    } else if (isNew) {
+      console.log(`Loaded torrent ${settings.magnetUrl}`);
+    }
+
+    this.activeTorrents.set(torrent.infoHash, settings);
+
+    return true;
+  }
+
+  private async doAddTorrent(
+    torrentDir: string,
+    torrentData: Uint8Array | Instance,
+    uploadLimit: number,
+  ) {
+    const opts = {
+      path: torrentDir,
+      uploadLimit,
+      deselect: true,
+    };
+
+    const client = await this.initTorrentClient();
+
+    const torrent =
+      (await client.get(torrentData)) || client.add(torrentData, opts);
+
+    if (torrent.ready) {
+      return { torrent, isNew: false };
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      torrent.once("error", (err) => {
+        torrent.destroy({ destroyStore: true });
+        reject(err);
+      });
+
+      torrent.once("ready", () => {
+        resolve();
+      });
+
+      torrent.on("noPeers", (announceType: string) => {
+        if (
+          announceType === "dht" &&
+          torrent.numPeers === 0 &&
+          !torrent.ready
+        ) {
+          torrent.destroy({ destroyStore: true });
+          reject(new Error("timedout"));
+        }
+      });
+    });
+
+    torrent.removeAllListeners("noPeers");
+    torrent.removeAllListeners("error");
+
+    return { torrent, isNew: true };
+  }
+
+  async initTorrentClient() {
+    if (this.client) {
+      return this.client;
+    }
+
+    const peerId = Buffer.from(
+      `-RW${VERSION.replace(/[^\d]/g, "").slice(0, 3)}0-` +
+        crypto.randomBytes(8).toString("base64"),
+    );
+
+    console.log(
+      `create torrent client, peerId: ${new TextDecoder().decode(peerId)}`,
+    );
+
+    console.log(`torrent current defaults: ${JSON.stringify(this.opts)}`);
+
+    this.client = new WebTorrent({
+      peerId,
+    });
+
+    return this.client;
+  }
+
+  private async onUpdateTorrentItem({ magnetUrl, opts }: TorrentUpdateData) {
+    if (!magnetUrl) {
+      this.opts = opts;
+      console.log(`Updated default config to ${JSON.stringify(opts)}`);
+      return;
+    }
+
+    const parsed = await parseTorrent(magnetUrl);
+    const settings = this.activeTorrents.get(parsed.infoHash);
+    if (settings) {
+      settings.opts = opts;
+      console.log(`Updated ${parsed.infoHash} opts to ${JSON.stringify(opts)}`);
+    } else {
+      console.log(`No config/torrent found for ${magnetUrl}`);
+    }
+  }
+
+  private async onAddTorrentItem({ magnetUrl }: TorrentAddData) {
+    // torrent should have already been loaded, but can update/mark as persistent
+    if (this.shutdown) {
+      return;
+    }
+
+    if (!this.client) {
+      await this.quit();
+      return;
+    }
+
+    const torrent = await this.client.get(magnetUrl);
+
+    if (!torrent) {
+      console.warn(`No such torrent to make persistent: ${magnetUrl}`);
+      return;
+    }
+
+    const infoHash = torrent.infoHash;
+
+    const settings = this.activeTorrents.get(infoHash);
+
+    if (!settings) {
+      console.log(`No torrent settings for: ${infoHash}`);
+      return;
+    }
+
+    if (!settings.opts.persist) {
+      settings.opts.persist = true;
+      const torrentDir = path.join(this.rootDir, infoHash);
+      await this.saveTorrentSettings(torrentDir, torrent, settings);
+      console.log(`Torrent item loaded in app, marked persistent: ${infoHash}`);
+    }
+  }
+
+  private async onDeleteTorrentItem({ magnetUrl }: TorrentDeleteData) {
+    if (this.shutdown) {
+      return;
+    }
+
+    if (!this.client) {
+      await this.quit();
+      return;
+    }
+
+    const torrent = await this.client.get(magnetUrl);
+
+    if (!torrent) {
+      console.log(`No such torrent to remove: ${magnetUrl}`);
+      return;
+    }
+
+    const settings = this.activeTorrents.get(torrent.infoHash);
+
+    if (settings) {
+      await this.doRemoveTorrent(torrent, settings);
+    } else {
+      console.log(`No settings found for ${torrent.infoHash}`);
+    }
+
+    if (!this.activeTorrents.size) {
+      await this.quit();
+    }
+  }
+
+  private async doRemoveTorrent(torrent: Torrent, settings: TorrentSettings) {
+    console.log(`Deleting torrent for settings: ${JSON.stringify(settings)}`);
+
+    if ((torrent as RealTorrent).destroyed) {
+      console.log("Already removed");
+      return;
+    }
+
+    const torrentDir = path.join(this.rootDir, torrent.infoHash);
+
+    try {
+      await this.client!.remove(torrent, { destroyStore: true });
+
+      await rm(torrentDir, { recursive: true, force: true }).catch(() =>
+        console.warn("Error removing torrent dir", torrentDir),
+      );
+      console.log("Removed!");
+      this.activeTorrents.delete(torrent.infoHash);
+    } catch (e) {
+      console.warn("Error removing torrent", e);
+    }
+  }
+
+  errorResponse(
+    resp: ServerResponse,
+    msg: string,
+    statusCode = 404,
+    statusStr = "Not Found",
+  ) {
+    resp.setHeader("Content-Type", 'text/html; charset="utf-8"');
+    resp.writeHead(statusCode, statusStr, {
+      "Content-Length": msg.length + "",
+      "Content-Type": "text/html",
+    });
+    resp.end(msg);
+  }
+
+  async handleRequest(req: IncomingMessage, resp: ServerResponse) {
+    // shutting down, just return 500, may happen briefly during shutdown
+    if (this.shutdown) {
+      return this.errorResponse(
+        resp,
+        "Torrent Client Shutting Down",
+        500,
+        "Server Error",
+      );
+    }
+
+    if (!req.url?.startsWith("/torrent?")) {
+      return this.errorResponse(resp, "Invalid Torrent URL");
+    }
+
+    const url = new URL("http://localhost" + req.url);
+
+    if (!url.search) {
+      return this.errorResponse(resp, "Invalid 'magnet:' link");
+    }
+
+    try {
+      const magnetUrl = "magnet:" + url.search;
+
+      const parsedTorrent = await parseTorrent(magnetUrl);
+
+      const infoHash = parsedTorrent.infoHash;
+
+      const settings: TorrentSettings = this.activeTorrents.get(infoHash) || {
+        opts: this.opts,
+        magnetUrl,
+        files: [],
+      };
+
+      const torrentDir = path.join(this.rootDir, infoHash);
+
+      await mkdir(torrentDir, { recursive: true });
+
+      const { torrent, isNew } = await this.doAddTorrent(
+        torrentDir,
+        parsedTorrent,
+        settings.opts.uploadLimit,
+      );
+
+      const filename = url.searchParams.get("dn");
+
+      const wacz = this.matchWACZ(torrent.files, filename);
+
+      if (!wacz) {
+        console.log(torrent.files.map((x) => x.path, filename));
+        await this.doRemoveTorrent(torrent, settings);
+        return this.errorResponse(resp, "No .wacz file found in this torrent");
+      }
+
+      if (isNew) {
+        console.log("Add Torrent", req.url);
+
+        this.activeTorrents.set(infoHash, settings);
+      }
+      // check if this file is not yet in the list of files
+      if (settings.files.indexOf(wacz.path) === -1) {
+        console.log(`Using WACZ: ${infoHash}/${wacz.path}`);
+
+        // download WACZ fully
+        if (settings.opts.fullDL) {
+          wacz.select();
+        }
+
+        settings.files.push(wacz.path);
+
+        await this.saveTorrentSettings(torrentDir, torrent, settings);
+      }
+
+      const range = req.headers.range;
+
+      const { status, start, end, contentLength, contentRange } = parseRangeRaw(
+        range || "",
+        wacz.length,
+      );
+
+      resp.statusCode = status;
+      resp.setHeader("Content-Type", "application/octet-stream");
+      if (contentRange !== undefined) {
+        resp.setHeader("Content-Range", contentRange);
+      }
+      resp.setHeader("Content-Length", contentLength);
+      if (req.method !== "HEAD") {
+        await pipeline(
+          wacz.createReadStream({ start: start || 0, end: end || -1 }),
+          resp,
+        );
+      } else {
+        resp.writeHead(resp.statusCode);
+        resp.end();
+      }
+    } catch (e: unknown) {
+      return this.errorResponse(
+        resp,
+        "Torrent not found: " + (e as Error).toString(),
+      );
+    }
+  }
+
+  async saveTorrentSettings(
+    torrentDir: string,
+    torrent: Torrent,
+    settings: TorrentSettings,
+  ) {
+    await writeFile(path.join(torrentDir, ".torrent"), torrent.torrentFile);
+    await writeFile(
+      path.join(torrentDir, ".torrent.settings.json"),
+      JSON.stringify(settings, null, 2),
+    );
+  }
+
+  matchWACZ(files: TorrentFile[], filename: string | null) {
+    if (filename?.match(/.(warc|gz\.warc|wacz)/)) {
+      for (const file of files) {
+        if (file.path === filename) {
+          return file as RealTorrentFile;
+        }
+      }
+
+      // try one more time ending in just the name
+      for (const file of files) {
+        if (file.path.endsWith("/" + filename)) {
+          return file as RealTorrentFile;
+        }
+      }
+
+      // try matching path
+      for (const file of files) {
+        if (file.path.indexOf(filename) > 0 && file.path.endsWith(".wacz")) {
+          return file as RealTorrentFile;
+        }
+      }
+    }
+
+    // finally check any .wacz file in the torrent
+    for (const file of files) {
+      if (file.path.endsWith(".wacz")) {
+        return file as RealTorrentFile;
+      }
+    }
+
+    return null;
+  }
+
+  private async quit() {
+    const client = this.client;
+
+    if (client) {
+      console.log("starting torrent client shutdown");
+      this.shutdown = true;
+
+      for (const settings of this.activeTorrents.values()) {
+        if (!settings.opts.persist) {
+          const torrent = await client.get(settings.magnetUrl);
+          if (torrent) {
+            await this.doRemoveTorrent(torrent, settings);
+          }
+        }
+      }
+
+      if (!client.destroyed) {
+        const err = await new Promise((resolve) => {
+          client.destroy((err: unknown) => {
+            resolve(err);
+          });
+        });
+
+        console.log("torrent client destroyed");
+        if (err) {
+          console.log(err);
+        }
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+
+    console.log("Torrent process exiting");
+    process.exit(0);
+  }
+}
+
+// Running in standalone process
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+if (process.parentPort) {
+  new RWPTorrents();
+}

@@ -6,6 +6,7 @@ import { type IpcRendererEvent } from "electron";
 import { sep as pathSep } from "node:path";
 
 import { ipcRenderer, contextBridge, webUtils } from "electron";
+import { DEFAULT_TORRENTS_DIR } from "./utils";
 
 const FILE_SCHEME = "file://";
 const CUSTOM_FILE_SCHEME = "file2://";
@@ -32,11 +33,28 @@ contextBridge.exposeInMainWorld("electron", {
     }
     return rewriteLoadUrl(sourceUrl.slice(FILE_SCHEME.length));
   },
+  onDeleteItem(sourceUrl: string) {
+    if (sourceUrl.startsWith("magnet:")) {
+      ipcRenderer.send("torrent-delete-item", sourceUrl);
+    }
+  },
+
+  onAddItem(sourceUrl: string) {
+    if (sourceUrl.startsWith("magnet:")) {
+      ipcRenderer.send("torrent-add-item", sourceUrl);
+    }
+  },
 });
 
 const dbs = {};
 
 const loader = new CollectionLoader();
+
+ipcRenderer.send(
+  "torrent-init",
+  localStorage.getItem("torrentsDir") || DEFAULT_TORRENTS_DIR,
+  {},
+);
 
 async function getColl(name: string) {
   // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7053 - Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{}'.
