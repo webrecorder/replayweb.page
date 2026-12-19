@@ -59,8 +59,9 @@ class RWPTorrents {
 
   constructor() {
     process.parentPort.on("message", async (event: MessageEvent) => {
+      let type;
       try {
-        const type = event.data?.type;
+        type = event.data?.type;
 
         if (type === "torrent-init") {
           await this.loadTorrents(event.data as TorrentInitData);
@@ -73,6 +74,10 @@ class RWPTorrents {
         }
       } catch (e) {
         console.warn("exception in torrent event handler", event.data, e);
+        if (type === "quit") {
+          console.log("Torrent process exiting with: exit code 1");
+          process.exit(1);
+        }
       }
     });
 
@@ -450,7 +455,7 @@ class RWPTorrents {
   }
 
   matchWACZ(files: TorrentFile[], filename: string | null) {
-    if (filename?.endsWith(".wacz")) {
+    if (filename?.match(/.(warc|gz\.warc|wacz)/)) {
       for (const file of files) {
         if (file.path === filename) {
           return file as RealTorrentFile;
@@ -502,15 +507,17 @@ class RWPTorrents {
         }
       }
 
-      const err = await new Promise((resolve) => {
-        client.destroy((err: unknown) => {
-          resolve(err);
+      if (!client.destroyed) {
+        const err = await new Promise((resolve) => {
+          client.destroy((err: unknown) => {
+            resolve(err);
+          });
         });
-      });
 
-      console.log("torrent client destroyed");
-      if (err) {
-        console.log(err);
+        console.log("torrent client destroyed");
+        if (err) {
+          console.log(err);
+        }
       }
 
       await new Promise((resolve) => setTimeout(resolve, 200));
