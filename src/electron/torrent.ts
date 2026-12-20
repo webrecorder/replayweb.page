@@ -34,12 +34,18 @@ type RealTorrentFile = TorrentFile & {
 
 type RealTorrent = Torrent & {
   destroyed: boolean;
+  bitfield?: {
+    buffer: Uint8Array;
+  };
 };
 
 type TorrentSettings = {
   opts: TorrentOpts;
   magnetUrl: string;
   files: string[];
+
+  bitfieldSave?: Date;
+  saveTimeout?: NodeJS.Timeout;
 };
 
 const defaultTorrentOpts: TorrentOpts = {
@@ -47,6 +53,13 @@ const defaultTorrentOpts: TorrentOpts = {
   persist: false,
   fullDL: false,
 };
+
+const TORRENT_FILENAME = ".torrent";
+const TORRENT_BITFIELD_FILENAME = ".torrent.bitfield";
+const TORRENT_SETTINGS_FILENAME = ".torrent.settings.json";
+
+const BITFIELD_SAVE_MIN_INTERVAL = 15000;
+const BITFIELD_SAVE_WAIT_INTERVAL = 5000;
 
 const README = `\
 This directory is created automatically by ReplayWeb.page when loading a web archive over BitTorrent.
@@ -177,10 +190,10 @@ class RWPTorrents {
   async loadTorrent(infoHash: string) {
     const torrentDir = path.join(this.rootDir, infoHash);
 
-    const torrentData = await readFile(path.join(torrentDir, ".torrent"));
+    const torrentData = await readFile(path.join(torrentDir, TORRENT_FILENAME));
 
     const settingsStr = await readFile(
-      path.join(torrentDir, ".torrent.settings.json"),
+      path.join(torrentDir, TORRENT_SETTINGS_FILENAME),
       {
         encoding: "utf-8",
       },
@@ -193,6 +206,22 @@ class RWPTorrents {
       return false;
     }
 
+    let bitfield: Uint8Array | undefined;
+
+    if (settings.bitfieldSave) {
+      try {
+        bitfield = await readFile(
+          path.join(torrentDir, TORRENT_BITFIELD_FILENAME),
+        );
+        settings.bitfieldSave = new Date();
+      } catch (e) {
+        console.log(
+          `Bitfield could not be loaded for ${infoHash}, will revalidated`,
+        );
+        settings.bitfieldSave = undefined;
+      }
+    }
+
     // add right away so can track that it's active
     this.activeTorrents.set(infoHash, settings);
 
@@ -200,6 +229,7 @@ class RWPTorrents {
       torrentDir,
       torrentData,
       settings.opts.uploadLimit,
+      bitfield,
     );
 
     if (infoHash !== torrent.infoHash) {
@@ -235,11 +265,13 @@ class RWPTorrents {
     torrentDir: string,
     torrentData: Uint8Array | Instance,
     uploadLimit: number,
+    bitfield?: Uint8Array,
   ) {
     const opts = {
       path: torrentDir,
       uploadLimit,
       deselect: true,
+      bitfield,
     };
 
     const client = await this.initTorrentClient();
@@ -271,6 +303,11 @@ class RWPTorrents {
           reject(new Error("timedout"));
         }
       });
+
+      torrent.on(
+        "verified",
+        () => void this.saveTorrentBitfield(torrentDir, torrent as RealTorrent),
+      );
     });
 
     torrent.removeAllListeners("noPeers");
@@ -352,7 +389,11 @@ class RWPTorrents {
     if (!settings.opts.persist) {
       settings.opts.persist = true;
       const torrentDir = path.join(this.rootDir, infoHash);
-      await this.saveTorrentSettings(torrentDir, torrent, settings);
+      await this.saveTorrentSettings(
+        torrentDir,
+        torrent as RealTorrent,
+        settings,
+      );
       console.log(`Torrent item loaded in app, marked persistent: ${infoHash}`);
     }
   }
@@ -388,7 +429,12 @@ class RWPTorrents {
   }
 
   private async doRemoveTorrent(torrent: Torrent, settings: TorrentSettings) {
-    console.log(`Deleting torrent for settings: ${JSON.stringify(settings)}`);
+    console.log(
+      `Deleting torrent for settings: ${JSON.stringify({
+        ...settings,
+        saveTimeout: undefined,
+      })}`,
+    );
 
     if ((torrent as RealTorrent).destroyed) {
       console.log("Already removed");
@@ -500,7 +546,11 @@ class RWPTorrents {
 
         settings.files.push(wacz.path);
 
-        await this.saveTorrentSettings(torrentDir, torrent, settings);
+        await this.saveTorrentSettings(
+          torrentDir,
+          torrent as RealTorrent,
+          settings,
+        );
       }
 
       const range = req.headers.range;
@@ -541,14 +591,69 @@ class RWPTorrents {
 
   async saveTorrentSettings(
     torrentDir: string,
-    torrent: Torrent,
+    torrent: RealTorrent,
     settings: TorrentSettings,
+    skipTorrent = false,
   ) {
-    await writeFile(path.join(torrentDir, ".torrent"), torrent.torrentFile);
+    if (!skipTorrent) {
+      await writeFile(
+        path.join(torrentDir, TORRENT_FILENAME),
+        torrent.torrentFile,
+      );
+    }
+    if (torrent.bitfield) {
+      const buffer = torrent.bitfield.buffer;
+      await writeFile(path.join(torrentDir, TORRENT_BITFIELD_FILENAME), buffer);
+      const date = new Date();
+      console.log(
+        `Updated settings with bitfield for ${
+          torrent.infoHash
+        } on ${date.toISOString()}`,
+      );
+      settings.bitfieldSave = date;
+    }
     await writeFile(
-      path.join(torrentDir, ".torrent.settings.json"),
-      JSON.stringify(settings, null, 2),
+      path.join(torrentDir, TORRENT_SETTINGS_FILENAME),
+      JSON.stringify({ ...settings, saveTimeout: undefined }, null, 2),
     );
+  }
+
+  async saveTorrentBitfield(torrentDir: string, torrent: RealTorrent) {
+    try {
+      const infoHash = torrent.infoHash;
+      const settings = this.activeTorrents.get(infoHash);
+      if (!settings) {
+        console.log(`no settings, not saving bitfield yet for: ${infoHash}`);
+        return;
+      }
+
+      if (!torrent.bitfield) {
+        console.log(`no bitfield yet for ${infoHash}`);
+        return;
+      }
+
+      if (
+        settings.bitfieldSave &&
+        Date.now() - settings.bitfieldSave.getTime() <
+          BITFIELD_SAVE_MIN_INTERVAL
+      ) {
+        if (settings.saveTimeout) {
+          clearTimeout(settings.saveTimeout);
+        }
+        settings.saveTimeout = setTimeout(async () => {
+          try {
+            await this.saveTorrentSettings(torrentDir, torrent, settings, true);
+          } catch (e) {
+            settings.saveTimeout = undefined;
+          }
+        }, BITFIELD_SAVE_WAIT_INTERVAL);
+        return;
+      }
+
+      await this.saveTorrentSettings(torrentDir, torrent, settings, true);
+    } catch (e) {
+      console.log(e);
+    }
   }
 
   matchWACZ(files: TorrentFile[], filename: string | null) {
@@ -592,11 +697,28 @@ class RWPTorrents {
       this.shutdown = true;
 
       for (const settings of this.activeTorrents.values()) {
-        if (!settings.opts.persist) {
-          const torrent = await client.get(settings.magnetUrl);
-          if (torrent) {
-            await this.doRemoveTorrent(torrent, settings);
+        try {
+          if (!settings.opts.persist) {
+            const torrent = await client.get(settings.magnetUrl);
+            if (torrent) {
+              await this.doRemoveTorrent(torrent, settings);
+            }
+          } else if (settings.saveTimeout) {
+            clearTimeout(settings.saveTimeout);
+            const torrent = await client.get(settings.magnetUrl);
+            if (torrent) {
+              console.log(`Flushing bitfield for ${torrent.infoHash}`);
+              const torrentDir = path.join(this.rootDir, torrent.infoHash);
+              await this.saveTorrentSettings(
+                torrentDir,
+                torrent as RealTorrent,
+                settings,
+                true,
+              );
+            }
           }
+        } catch (e) {
+          console.warn("shutdown error", e);
         }
       }
 
