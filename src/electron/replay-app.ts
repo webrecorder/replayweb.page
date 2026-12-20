@@ -277,6 +277,7 @@ class ElectronReplayApp {
 
     log.transports.file.level = "info";
     autoUpdater.logger = log;
+    autoUpdater.crossOriginHeaders = () => [];
 
     log.info(`Current Version: ${version} - Prerelease? ${isPrerelease}`);
 

@@ -48,13 +48,23 @@ const defaultTorrentOpts: TorrentOpts = {
   fullDL: false,
 };
 
+const README = `\
+This directory is created automatically by ReplayWeb.page when loading a web archive over BitTorrent.
+It contains partially downloaded torrent data necessarily for torrenting WACZ files.
+Removing the torrent from ReplayWeb.page should remove the torrents.
+Future versions will allow moving this directory.
+It can be safely deleted if you no longer wish to store web archive torrents.
+`;
+
 // ============================================================================
 class RWPTorrents {
   client: WebTorrent | null = null;
 
-  loaded = false;
+  loading = false;
+  loadingFinished = false;
   shutdown = false;
 
+  loadSkipList = new Set<string>();
   activeTorrents = new Map<string, TorrentSettings>();
 
   opts: TorrentOpts = defaultTorrentOpts;
@@ -108,11 +118,11 @@ class RWPTorrents {
   async loadTorrents({ torrentsDir, opts }: TorrentInitData) {
     this.opts = { ...defaultTorrentOpts, ...opts };
 
-    if (this.loaded) {
+    if (this.loading) {
       return;
     }
 
-    this.loaded = true;
+    this.loading = true;
     this.rootDir = torrentsDir;
     console.log(`Checking persisted torrents, downloads dir: ${this.rootDir}`);
 
@@ -133,28 +143,37 @@ class RWPTorrents {
         continue;
       }
 
-      const curr = path.join(this.rootDir, entry.name);
+      const infoHash = entry.name;
+
+      // handle race condition if user quickly removes torrent before it had a chance to load
+      if (this.loadSkipList.has(infoHash)) {
+        console.log(`Torrent removed before it could be loaded ${entry.name}`);
+        continue;
+      }
 
       let loaded = false;
 
       try {
-        loaded = await this.loadTorrent(curr);
+        loaded = await this.loadTorrent(infoHash);
         count++;
       } catch (e) {
-        console.log(`error loading torrent ${entry.name}, will delete`, e);
+        console.log(`error loading torrent ${infoHash}, will delete`, e);
       }
 
       if (!loaded) {
-        console.log(`Removing unpersisted torrent: ${entry.name}`);
-        this.activeTorrents.delete(entry.name);
-        await rm(curr, { recursive: true, force: true });
+        console.log(`Removing unpersisted torrent: ${infoHash}`);
+        await this.deleteTorrentDir(infoHash);
       }
     }
 
     console.log(`Done, ${count} persistent torrents found`);
+    this.loadingFinished = true;
+    this.loadSkipList.clear();
   }
 
-  async loadTorrent(torrentDir: string) {
+  async loadTorrent(infoHash: string) {
+    const torrentDir = path.join(this.rootDir, infoHash);
+
     const torrentData = await readFile(path.join(torrentDir, ".torrent"));
 
     const settingsStr = await readFile(
@@ -171,11 +190,22 @@ class RWPTorrents {
       return false;
     }
 
+    // add right away so can track that it's active
+    this.activeTorrents.set(infoHash, settings);
+
     const { torrent, isNew } = await this.doAddTorrent(
       torrentDir,
       torrentData,
       settings.opts.uploadLimit,
     );
+
+    if (infoHash !== torrent.infoHash) {
+      console.warn(
+        `Infohash mismatch, expected ${infoHash}, found ${torrent.infoHash}, removing`,
+      );
+      await this.doRemoveTorrent(torrent, settings);
+      return false;
+    }
 
     if (isNew && settings.opts.fullDL) {
       for (const file of settings.files) {
@@ -194,8 +224,6 @@ class RWPTorrents {
     } else if (isNew) {
       console.log(`Loaded torrent ${settings.magnetUrl}`);
     }
-
-    this.activeTorrents.set(torrent.infoHash, settings);
 
     return true;
   }
@@ -290,12 +318,7 @@ class RWPTorrents {
 
   private async onAddTorrentItem({ magnetUrl }: TorrentAddData) {
     // torrent should have already been loaded, but can update/mark as persistent
-    if (this.shutdown) {
-      return;
-    }
-
-    if (!this.client) {
-      await this.quit();
+    if (this.shutdown || !this.client) {
       return;
     }
 
@@ -324,19 +347,23 @@ class RWPTorrents {
   }
 
   private async onDeleteTorrentItem({ magnetUrl }: TorrentDeleteData) {
-    if (this.shutdown) {
+    if (this.shutdown || !this.client) {
       return;
     }
 
-    if (!this.client) {
-      await this.quit();
-      return;
-    }
+    const parsedTorrent = await parseTorrent(magnetUrl);
 
-    const torrent = await this.client.get(magnetUrl);
+    const infoHash = parsedTorrent.infoHash;
+
+    const torrent = this.client.torrents.find((t) => t.infoHash === infoHash);
+
+    // ensure it's not loaded later
+    if (!this.loadingFinished) {
+      this.loadSkipList.add(infoHash);
+    }
 
     if (!torrent) {
-      console.log(`No such torrent to remove: ${magnetUrl}`);
+      await this.deleteTorrentDir(infoHash);
       return;
     }
 
@@ -346,10 +373,6 @@ class RWPTorrents {
       await this.doRemoveTorrent(torrent, settings);
     } else {
       console.log(`No settings found for ${torrent.infoHash}`);
-    }
-
-    if (!this.activeTorrents.size) {
-      await this.quit();
     }
   }
 
@@ -361,19 +384,23 @@ class RWPTorrents {
       return;
     }
 
-    const torrentDir = path.join(this.rootDir, torrent.infoHash);
-
     try {
       await this.client!.remove(torrent, { destroyStore: true });
 
-      await rm(torrentDir, { recursive: true, force: true }).catch(() =>
-        console.warn("Error removing torrent dir", torrentDir),
-      );
-      console.log("Removed!");
-      this.activeTorrents.delete(torrent.infoHash);
+      await this.deleteTorrentDir(torrent.infoHash);
     } catch (e) {
       console.warn("Error removing torrent", e);
     }
+  }
+
+  async deleteTorrentDir(infoHash: string) {
+    const torrentDir = path.join(this.rootDir, infoHash);
+
+    await rm(torrentDir, { recursive: true, force: true }).catch(() =>
+      console.warn("Error removing torrent dir", torrentDir),
+    );
+    console.log("Removed!");
+    this.activeTorrents.delete(infoHash);
   }
 
   errorResponse(
@@ -427,6 +454,8 @@ class RWPTorrents {
       const torrentDir = path.join(this.rootDir, infoHash);
 
       await mkdir(torrentDir, { recursive: true });
+
+      await this.addReadme();
 
       const { torrent, isNew } = await this.doAddTorrent(
         torrentDir,
@@ -491,6 +520,12 @@ class RWPTorrents {
         "Torrent not found: " + (e as Error).toString(),
       );
     }
+  }
+
+  async addReadme() {
+    await writeFile(path.join(this.rootDir, "README.txt"), README, {
+      encoding: "utf-8",
+    });
   }
 
   async saveTorrentSettings(
