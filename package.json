@@ -176,6 +176,9 @@
       "electronLanguages": [
         "en"
       ],
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "ReplayWeb.page app uses the local network only when loading over BitTorrent to discover nearby peers and configure router port forwarding."
+      },
       "sign": {
         "entitlements": "build/entitlements.mac.plist",
         "entitlementsInherit": "build/entitlements.mac.plist",

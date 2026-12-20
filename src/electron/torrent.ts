@@ -137,12 +137,11 @@ class RWPTorrents {
     }
 
     let count = 0;
+    let allCount = 0;
 
-    for (const entry of entries) {
-      if (!entry.isDirectory()) {
-        continue;
-      }
+    const dirs = entries.filter((x) => x.isDirectory());
 
+    for (const entry of dirs) {
       const infoHash = entry.name;
 
       // handle race condition if user quickly removes torrent before it had a chance to load
@@ -152,6 +151,10 @@ class RWPTorrents {
       }
 
       let loaded = false;
+
+      console.log(
+        `Initing torrent ${infoHash}, ${++allCount} of ${dirs.length}`,
+      );
 
       try {
         loaded = await this.loadTorrent(infoHash);
@@ -166,7 +169,7 @@ class RWPTorrents {
       }
     }
 
-    console.log(`Done, ${count} persistent torrents found`);
+    console.log(`Done, ${count} persistent torrent(s) found`);
     this.loadingFinished = true;
     this.loadSkipList.clear();
   }
@@ -295,6 +298,14 @@ class RWPTorrents {
     this.client = new WebTorrent({
       peerId,
     });
+
+    if (this.client.dht) {
+      this.client.dht.on("error", (e: unknown) => {
+        if ((e as NodeJS.ErrnoException).code === "EHOSTUNREACH") {
+          return;
+        }
+      });
+    }
 
     return this.client;
   }
