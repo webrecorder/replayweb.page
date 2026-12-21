@@ -644,6 +644,8 @@ class RWPTorrents {
           try {
             await this.saveTorrentSettings(torrentDir, torrent, settings, true);
           } catch (e) {
+            // ignore
+          } finally {
             settings.saveTimeout = undefined;
           }
         }, BITFIELD_SAVE_WAIT_INTERVAL);
