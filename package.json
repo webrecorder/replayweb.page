@@ -177,7 +177,7 @@
         "en"
       ],
       "extendInfo": {
-        "NSLocalNetworkUsageDescription": "ReplayWeb.page app uses the local network only when loading over BitTorrent to discover nearby peers and configure router port forwarding."
+        "NSLocalNetworkUsageDescription": "ReplayWeb.page app uses the local network only when loading over BitTorrent to discover nearby peers and allow remote peers to connect more easily. If a torrent failed to load, please try after allowing access."
       },
       "sign": {
         "entitlements": "build/entitlements.mac.plist",
