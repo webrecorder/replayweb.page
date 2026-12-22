@@ -412,7 +412,7 @@ class ElectronReplayApp {
   }
 
   async doIntercept(request: Request): Promise<Response> {
-    //console.log(`${request.method} ${request.url} from ${request.referrer}`);
+    console.log(`${request.method} ${request.url} from ${request.referrer}`);
 
     // if local server
     if (request.url.startsWith(STATIC_PREFIX)) {
@@ -448,7 +448,7 @@ class ElectronReplayApp {
         if (mimeType) {
           const fullPath = path.join(this.staticContentPath, filename);
 
-          //console.log("fullPath: " + fullPath);
+          console.log("fullPath: " + fullPath);
 
           const data = fs.createReadStream(fullPath);
 
