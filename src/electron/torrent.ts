@@ -503,14 +503,24 @@ class RWPTorrents {
     statusStr = "Not Found",
   ) {
     resp.setHeader("Content-Type", 'text/html; charset="utf-8"');
-    resp.writeHead(statusCode, statusStr, {
-      "Content-Length": msg.length + "",
-      "Content-Type": "text/html",
-    });
+    resp.setHeader("Content-Length", msg.length + "");
+    resp.writeHead(statusCode, statusStr);
     resp.end(msg);
   }
 
   async handleRequest(req: IncomingMessage, resp: ServerResponse) {
+    resp.setHeader("Access-Control-Allow-Origin", "*");
+    if (req.method === "OPTIONS") {
+      resp.setHeader("Access-Control-Allow-Headers", "*");
+      resp.setHeader("Access-Control-Allow-Methods", "HEAD, GET, POST");
+      resp.setHeader(
+        "Access-Control-Expose-Headers",
+        "Content-Length,Content-Range",
+      );
+      resp.end();
+      return;
+    }
+
     // shutting down, just return 500, may happen briefly during shutdown
     if (this.shutdown) {
       return this.errorResponse(

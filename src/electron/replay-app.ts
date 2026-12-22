@@ -11,6 +11,7 @@ import {
   shell,
   utilityProcess,
   type UtilityProcess,
+  net,
 } from "electron";
 
 import path from "path";
@@ -412,10 +413,9 @@ class ElectronReplayApp {
   }
 
   async doIntercept(request: Request): Promise<Response> {
-    console.log(`${request.method} ${request.url} from ${request.referrer}`);
-
     // if local server
     if (request.url.startsWith(STATIC_PREFIX)) {
+      console.log(`${request.method} ${request.url} from ${request.referrer}`);
       //if replay prefix
       if (request.url.startsWith(REPLAY_PREFIX)) {
         const m = request.url.slice(REPLAY_PREFIX.length).match(URL_RX);
@@ -468,7 +468,11 @@ class ElectronReplayApp {
       return await this.resolveArchiveResponse(request);
     }
 
-    return await this.proxyLive(request);
+    return await this.proxyLiveNative(request);
+  }
+
+  async proxyLiveNative(request: Request) {
+    return net.fetch(request, { bypassCustomProtocolHandlers: true });
   }
 
   async proxyLive(request: Request): Promise<Response> {
