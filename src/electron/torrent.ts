@@ -64,9 +64,12 @@ const BITFIELD_SAVE_WAIT_INTERVAL = 5000;
 const README = `\
 This directory is created automatically by ReplayWeb.page when loading a web archive over BitTorrent.
 It contains partially downloaded torrent data necessarily for torrenting WACZ files.
+Note: the file sizes reported by the OS may be incorrect as these are stored as sparse files.
+
 Removing the torrent from ReplayWeb.page should remove the torrents.
-Future versions will allow moving this directory.
 It can be safely deleted if you no longer wish to store web archive torrents.
+
+Future versions will allow moving this directory.
 `;
 
 // ============================================================================
@@ -576,10 +579,20 @@ class RWPTorrents {
         resp.end();
       }
     } catch (e: unknown) {
-      return this.errorResponse(
-        resp,
-        "Torrent not found: " + (e as Error).toString(),
-      );
+      let msg;
+
+      if (
+        process.platform === "darwin" &&
+        (e as NodeJS.ErrnoException).code === "EHOSTUNREACH"
+      ) {
+        msg =
+          `Error loading torrent due to a possible permissions issue. ` +
+          `Ensure Local Area Network permissions are enabled for ReplayWeb.page and try again.`;
+      } else {
+        msg = `Torrent not found: ${(e as Error).toString()}`;
+      }
+
+      return this.errorResponse(resp, msg);
     }
   }
 
