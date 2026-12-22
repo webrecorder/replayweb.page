@@ -339,15 +339,15 @@ class RWPTorrents {
           reject(new Error("timedout"));
         }
       });
-
-      torrent.on(
-        "verified",
-        () => void this.saveTorrentBitfield(torrentDir, torrent as RealTorrent),
-      );
     });
 
     torrent.removeAllListeners("noPeers");
     torrent.removeAllListeners("error");
+
+    torrent.on(
+      "verified",
+      () => void this.saveTorrentBitfield(torrentDir, torrent as RealTorrent),
+    );
 
     return { torrent, isNew: true };
   }
@@ -666,6 +666,10 @@ class RWPTorrents {
 
   async saveTorrentBitfield(torrentDir: string, torrent: RealTorrent) {
     try {
+      if (!torrent.ready) {
+        return;
+      }
+
       const infoHash = torrent.infoHash;
       const settings = this.activeTorrents.get(infoHash);
       if (!settings) {
