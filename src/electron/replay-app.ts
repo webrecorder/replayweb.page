@@ -360,7 +360,7 @@ class ElectronReplayApp {
 
       return Response.redirect(
         `http://127.0.0.1:${this.torrentPort}/torrent` + search,
-        308,
+        307,
       );
     });
 
