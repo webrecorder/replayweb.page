@@ -509,7 +509,9 @@ class RWPTorrents {
   }
 
   async handleRequest(req: IncomingMessage, resp: ServerResponse) {
-    resp.setHeader("Access-Control-Allow-Origin", "*");
+    if (req.headers.origin) {
+      resp.setHeader("Access-Control-Allow-Origin", "*");
+    }
     if (req.method === "OPTIONS") {
       resp.setHeader("Access-Control-Allow-Headers", "*");
       resp.setHeader("Access-Control-Allow-Methods", "HEAD, GET, POST");
