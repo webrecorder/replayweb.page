@@ -619,8 +619,9 @@ class RWPTorrents {
         (e as NodeJS.ErrnoException).code === "EHOSTUNREACH"
       ) {
         msg =
-          `Error loading torrent due to a possible permissions issue. ` +
-          `Ensure Local Area Network permissions are enabled for ReplayWeb.page and try again.`;
+          `Permissions error: ` +
+          `If Local Network permissions are requested, click 'Allow' or enable Local Network access ` +
+          `for ReplayWeb.page in System Settings and try again.`;
       } else {
         msg = `Torrent not found: ${(e as Error).toString()}`;
       }
