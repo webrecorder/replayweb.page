@@ -49,6 +49,16 @@ const defaultTorrentOpts: TorrentOpts = {
   fullDL: false,
 };
 
+// init default announce list
+(
+  globalThis as unknown as { WEBTORRENT_ANNOUNCE: string[] }
+).WEBTORRENT_ANNOUNCE = (announceList as string[][]).map((x) => x[0]);
+
+const TRACKER_LISTS = [
+  "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best.txt",
+  "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_all_ws.txt",
+];
+
 const TORRENT_FILENAME = ".torrent";
 const TORRENT_BITFIELD_FILENAME = ".torrent.bitfield";
 const TORRENT_SETTINGS_FILENAME = ".torrent.settings.json";
@@ -78,12 +88,16 @@ class RWPTorrents {
   loadSkipList = new Set<string>();
   activeTorrents = new Map<string, TorrentSettings>();
 
+  announceList: string[] | undefined = undefined;
+
   opts: TorrentOpts = defaultTorrentOpts;
   rootDir = "";
 
   server: http.Server;
 
   constructor() {
+    void this.initAnnounceList();
+
     process.parentPort.on("message", async (event: MessageEvent) => {
       let type;
       try {
@@ -124,6 +138,29 @@ class RWPTorrents {
         });
       }
     });
+  }
+
+  async initAnnounceList() {
+    try {
+      const all = new Set<string>();
+
+      for (const tracker of TRACKER_LISTS) {
+        const res = await fetch(tracker);
+        const text = await res.text();
+        text.split("\n").map((x) => {
+          if (x) {
+            all.add(x);
+          }
+        });
+      }
+
+      this.announceList = Array.from(all.values());
+    } catch (e) {
+      console.warn(
+        "Error loading best announce lists, using default from create-torrent",
+        e,
+      );
+    }
   }
 
   async loadTorrents({ torrentsDir, opts }: TorrentInitData) {
@@ -270,6 +307,7 @@ class RWPTorrents {
       uploadLimit,
       deselect: true,
       bitfield,
+      announce: this.announceList,
     };
 
     const client = await this.initTorrentClient();
@@ -753,47 +791,8 @@ class RWPTorrents {
   }
 }
 
-async function initAnnounceList() {
-  const TRACKERS = [
-    "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best.txt",
-    "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_all_ws.txt",
-  ];
-
-  let theList = (announceList as string[][]).map((x) => x[0]);
-
-  try {
-    const all = new Set<string>();
-
-    for (const tracker of TRACKERS) {
-      const res = await fetch(tracker);
-      const text = await res.text();
-      text.split("\n").map((x) => {
-        if (x) {
-          all.add(x);
-        }
-      });
-    }
-
-    theList = Array.from(all.values());
-  } catch (e) {
-    console.warn(
-      "Error loading best announce lists, using default from create-torrent",
-      e,
-    );
-  }
-
-  (
-    globalThis as unknown as { WEBTORRENT_ANNOUNCE: string[] }
-  ).WEBTORRENT_ANNOUNCE = theList;
-}
-
-async function main() {
-  await initAnnounceList();
-  new RWPTorrents();
-}
-
 // Running in standalone process
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 if (process.parentPort) {
-  void main();
+  new RWPTorrents();
 }
