@@ -23,11 +23,6 @@ import { type AddressInfo } from "net";
 
 const VERSION = __VERSION__;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-(globalThis as any).WEBTORRENT_ANNOUNCE = (announceList as string[][]).map(
-  (x) => x[0],
-);
-
 type RealTorrentFile = TorrentFile & {
   stream: ({ start, end }: { start?: number; end?: number }) => ReadableStream;
 };
@@ -758,8 +753,47 @@ class RWPTorrents {
   }
 }
 
+async function initAnnounceList() {
+  const TRACKERS = [
+    "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best.txt",
+    "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_all_ws.txt",
+  ];
+
+  let theList = (announceList as string[][]).map((x) => x[0]);
+
+  try {
+    const all = new Set<string>();
+
+    for (const tracker of TRACKERS) {
+      const res = await fetch(tracker);
+      const text = await res.text();
+      text.split("\n").map((x) => {
+        if (x) {
+          all.add(x);
+        }
+      });
+    }
+
+    theList = Array.from(all.values());
+  } catch (e) {
+    console.warn(
+      "Error loading best announce lists, using default from create-torrent",
+      e,
+    );
+  }
+
+  (
+    globalThis as unknown as { WEBTORRENT_ANNOUNCE: string[] }
+  ).WEBTORRENT_ANNOUNCE = theList;
+}
+
+async function main() {
+  await initAnnounceList();
+  new RWPTorrents();
+}
+
 // Running in standalone process
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 if (process.parentPort) {
-  new RWPTorrents();
+  void main();
 }
