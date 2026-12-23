@@ -11,6 +11,7 @@ import {
   shell,
   utilityProcess,
   type UtilityProcess,
+  net,
 } from "electron";
 
 import path from "path";
@@ -358,10 +359,11 @@ class ElectronReplayApp {
 
       const search = new URL(request.url).search;
 
-      return Response.redirect(
-        `http://127.0.0.1:${this.torrentPort}/torrent` + search,
-        307,
-      );
+      const url = `http://127.0.0.1:${this.torrentPort}/torrent${search}`;
+
+      return net.fetch(new Request(url, request), {
+        bypassCustomProtocolHandlers: true,
+      });
     });
 
     this.origUA = sesh.getUserAgent();
@@ -412,10 +414,9 @@ class ElectronReplayApp {
   }
 
   async doIntercept(request: Request): Promise<Response> {
-    console.log(`${request.method} ${request.url} from ${request.referrer}`);
-
     // if local server
     if (request.url.startsWith(STATIC_PREFIX)) {
+      //console.log(`${request.method} ${request.url} from ${request.referrer}`);
       //if replay prefix
       if (request.url.startsWith(REPLAY_PREFIX)) {
         const m = request.url.slice(REPLAY_PREFIX.length).match(URL_RX);
@@ -448,7 +449,7 @@ class ElectronReplayApp {
         if (mimeType) {
           const fullPath = path.join(this.staticContentPath, filename);
 
-          console.log("fullPath: " + fullPath);
+          console.log("Loading local path: " + fullPath);
 
           const data = fs.createReadStream(fullPath);
 
