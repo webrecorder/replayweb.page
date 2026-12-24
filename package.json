@@ -1,7 +1,7 @@
 {
   "name": "replaywebpage",
   "productName": "ReplayWeb.page",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "Serverless Web Archive Replay",
   "repository": "https://github.com/webrecorder/replayweb.page",
   "homepage": "https://replayweb.page/",
@@ -12,7 +12,7 @@
       "types": "./dist/types/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./src/electron-*": "./src/electron-*.ts",
+    "./src/electron/*": "./src/electron/*.ts",
     "./index.html": "./index.html",
     "./utils": {
       "types": "./dist/types/utils/index.d.ts",

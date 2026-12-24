@@ -46,6 +46,12 @@ const BT_PROTO = "bt";
 
 const URL_RX = /([^/]+)\/([\d]+)(?:\w\w_)?\/(.*)$/;
 
+export type ReplayAppOpts = {
+  staticPath: string;
+  profileName: string;
+  enableTorrents: boolean;
+};
+
 // ============================================================================
 class ElectronReplayApp {
   pluginPath = "";
@@ -78,9 +84,20 @@ class ElectronReplayApp {
   torrentsDir = "";
   torrentOpts: TorrentOpts | null = null;
 
-  constructor({ staticPath = "./", profileName = "" } = {}) {
+  enableTorrents: boolean;
+
+  constructor({
+    staticPath = "./",
+    profileName = "",
+    enableTorrents = true,
+  }: ReplayAppOpts) {
     this.staticContentPath = staticPath;
     this.profileName = profileName;
+    this.enableTorrents = enableTorrents;
+
+    if (!enableTorrents) {
+      return;
+    }
 
     ipcMain.on(
       "torrent-init",
@@ -123,11 +140,8 @@ class ElectronReplayApp {
     return {
       plugins: true,
       preload: path.join(__dirname, "preload.js"),
-      nativeWindowOpen: true,
       contextIsolation: true,
-      enableRemoteModule: false,
       sandbox: false,
-      nodeIntegration: false,
     };
   }
 
@@ -187,19 +201,7 @@ class ElectronReplayApp {
       );
     }
 
-    if (!process.defaultApp) {
-      app.setAsDefaultProtocolClient(MAGNET_PROTO);
-      app.setAsDefaultProtocolClient(BT_PROTO);
-    } else {
-      if (process.argv.length >= 2) {
-        app.setAsDefaultProtocolClient(MAGNET_PROTO, process.execPath, [
-          path.resolve(process.argv[1]),
-        ]);
-        app.setAsDefaultProtocolClient(BT_PROTO, process.execPath, [
-          path.resolve(process.argv[1]),
-        ]);
-      }
-    }
+    this.registerProtocolHandlers();
 
     protocol.registerSchemesAsPrivileged([
       {
@@ -261,15 +263,33 @@ class ElectronReplayApp {
       app.quit();
     });
 
-    app.on("before-quit", (event: Event) => {
-      if (this.torrentChild?.pid) {
-        event.preventDefault();
-        this.torrentChild.postMessage({ type: "quit" });
-        this.torrentChild.once("exit", () => {
-          app.quit();
-        });
+    if (this.enableTorrents) {
+      app.on("before-quit", (event: Event) => {
+        if (this.torrentChild?.pid) {
+          event.preventDefault();
+          this.torrentChild.postMessage({ type: "quit" });
+          this.torrentChild.once("exit", () => {
+            app.quit();
+          });
+        }
+      });
+    }
+  }
+
+  protected registerProtocolHandlers() {
+    if (!process.defaultApp) {
+      app.setAsDefaultProtocolClient(MAGNET_PROTO);
+      app.setAsDefaultProtocolClient(BT_PROTO);
+    } else {
+      if (process.argv.length >= 2) {
+        app.setAsDefaultProtocolClient(MAGNET_PROTO, process.execPath, [
+          path.resolve(process.argv[1]),
+        ]);
+        app.setAsDefaultProtocolClient(BT_PROTO, process.execPath, [
+          path.resolve(process.argv[1]),
+        ]);
       }
-    });
+    }
   }
 
   checkUpdates() {
@@ -348,23 +368,25 @@ class ElectronReplayApp {
       this.doHandleFile(request),
     );
 
-    protocol.handle(MAGNET_PROTO, async (request: Request) => {
-      // ensure torrent process is running
-      await this.launchTorrentClient();
+    if (this.enableTorrents) {
+      protocol.handle(MAGNET_PROTO, async (request: Request) => {
+        // ensure torrent process is running
+        await this.launchTorrentClient();
 
-      // special ping from wabac.js to ensure the scheme works
-      if (request.url === "magnet://localhost" && request.method === "HEAD") {
-        return new Response();
-      }
+        // special ping from wabac.js to ensure the scheme works
+        if (request.url === "magnet://localhost" && request.method === "HEAD") {
+          return new Response();
+        }
 
-      const search = new URL(request.url).search;
+        const search = new URL(request.url).search;
 
-      const url = `http://127.0.0.1:${this.torrentPort}/torrent${search}`;
+        const url = `http://127.0.0.1:${this.torrentPort}/torrent${search}`;
 
-      return net.fetch(new Request(url, request), {
-        bypassCustomProtocolHandlers: true,
+        return net.fetch(new Request(url, request), {
+          bypassCustomProtocolHandlers: true,
+        });
       });
-    });
+    }
 
     this.origUA = sesh.getUserAgent();
 
