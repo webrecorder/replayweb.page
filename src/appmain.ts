@@ -33,7 +33,7 @@ import {
   RWP_SCHEME,
   EmbedReplayDataView,
 } from "./item";
-import type { FavIconEventDetail } from "./types";
+import type { FavIconEventDetail, ItemType } from "./types";
 
 // ===========================================================================
 @customElement("replay-app-main")
@@ -547,11 +547,11 @@ export class ReplayWebApp extends LitElement {
     }
 
     this.swmanager = new SWManager({ name, appName: this.appName });
-    this.swmanager.register().catch(
-      () =>
-        // @ts-expect-error - TS2554 - Expected 2 arguments, but got 1.
-        (this.swErrorMsg = this.swmanager?.renderErrorReport()),
-    );
+    this.swmanager
+      .register()
+      .catch(
+        () => (this.swErrorMsg = this.swmanager?.renderErrorReport() || ""),
+      );
 
     window.addEventListener("popstate", () => {
       this.initRoute();
@@ -568,16 +568,14 @@ export class ReplayWebApp extends LitElement {
     updateFaviconLinks(event.detail);
   }
 
-  // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7006 - Parameter 'event' implicitly has an 'any' type.
-  skipMenu(event) {
+  skipMenu(event: CustomEvent) {
     // This is a workaround, since this app's routing doesn't permit normal
     // following of in-page anchors.
     event.preventDefault();
     this.renderRoot.querySelector<HTMLElement>("#skip-main-target")?.focus();
   }
 
-  // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7006 - Parameter 'event' implicitly has an 'any' type.
-  onNavMenu(event) {
+  onNavMenu(event: CustomEvent) {
     event.preventDefault();
     event.stopPropagation();
     this.navMenuShown = !this.navMenuShown;
@@ -724,12 +722,15 @@ export class ReplayWebApp extends LitElement {
     }
   }
 
-  // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7006 - Parameter 'event' implicitly has an 'any' type.
-  onStartLoad(event) {
+  onStartLoad(event: CustomEvent<{ sourceUrl: string; isFile: boolean }>) {
+    let sourceUrl = event.detail.sourceUrl;
     // just redirect right away?
-    // TODO: Fix this the next time the file is edited.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-    this.pageParams.set("source", event.detail.sourceUrl);
+    if (sourceUrl.startsWith("rwp://magnet")) {
+      sourceUrl = "magnet:" + new URL(sourceUrl).search;
+      event.detail.sourceUrl = sourceUrl;
+    }
+
+    this.pageParams.set("source", sourceUrl);
 
     const url = new URL(window.location.href);
     url.search = this.pageParams.toString();
@@ -742,16 +743,21 @@ export class ReplayWebApp extends LitElement {
       window.history.pushState({}, "", this.collPageUrl);
     }
 
-    this.sourceUrl = event.detail.sourceUrl;
+    this.sourceUrl = sourceUrl;
     this.loadInfo = event.detail;
   }
 
-  // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7006 - Parameter 'event' implicitly has an 'any' type.
-  onCollLoaded(event) {
+  onCollLoaded(
+    event: CustomEvent<{
+      collInfo: ItemType | null;
+      alreadyLoaded: boolean;
+      sourceUrl: string;
+    }>,
+  ) {
     this.loadInfo = null;
     if (event.detail.collInfo) {
       this.collTitle =
-        event.detail.collInfo.name || event.detail.collInfo.title;
+        event.detail.collInfo.name || event.detail.collInfo.title!;
     }
 
     if (event.detail.alreadyLoaded) {
@@ -762,8 +768,6 @@ export class ReplayWebApp extends LitElement {
     //this.initRoute();
 
     if (event.detail.sourceUrl !== this.sourceUrl) {
-      // TODO: Fix this the next time the file is edited.
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       this.pageParams.set("source", event.detail.sourceUrl);
       window.location.search = this.pageParams.toString();
     }
@@ -775,8 +779,7 @@ export class ReplayWebApp extends LitElement {
     window.history.pushState({}, "", new URL(window.location.href).origin);
   }
 
-  // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7006 - Parameter 'event' implicitly has an 'any' type.
-  onTitle(event) {
+  onTitle(event: CustomEvent<{ title: string; replayTitle: boolean }>) {
     if (event.detail.title) {
       this.pageTitle = event.detail.title;
       this.pageReplay = event.detail.replayTitle;

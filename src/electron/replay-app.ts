@@ -41,6 +41,7 @@ const STATIC_PREFIX = "http://localhost:5471/";
 const REPLAY_PREFIX = STATIC_PREFIX + "w/";
 
 const FILE_PROTO = "file2";
+const RWP_PROTO = "rwp";
 const MAGNET_PROTO = "magnet";
 const BT_PROTO = "bt";
 
@@ -279,10 +280,14 @@ class ElectronReplayApp {
   protected registerProtocolHandlers() {
     if (!process.defaultApp) {
       app.setAsDefaultProtocolClient(MAGNET_PROTO);
+      app.setAsDefaultProtocolClient(RWP_PROTO);
       app.setAsDefaultProtocolClient(BT_PROTO);
     } else {
       if (process.argv.length >= 2) {
         app.setAsDefaultProtocolClient(MAGNET_PROTO, process.execPath, [
+          path.resolve(process.argv[1]),
+        ]);
+        app.setAsDefaultProtocolClient(RWP_PROTO, process.execPath, [
           path.resolve(process.argv[1]),
         ]);
         app.setAsDefaultProtocolClient(BT_PROTO, process.execPath, [
@@ -471,7 +476,7 @@ class ElectronReplayApp {
         if (mimeType) {
           const fullPath = path.join(this.staticContentPath, filename);
 
-          console.log("Loading local path: " + fullPath);
+          //console.log("Loading local path: " + fullPath);
 
           const data = fs.createReadStream(fullPath);
 
@@ -633,7 +638,7 @@ class ElectronReplayApp {
     const args = argv.slice(process.defaultApp ? 2 : 1);
     const parsed = minimist(args);
 
-    const filename: string =
+    let filename: string | undefined =
       this.openNextFile ||
       parsed.filename ||
       parsed.f ||
@@ -643,6 +648,10 @@ class ElectronReplayApp {
     this.openNextFile = null;
 
     let sourceString = "";
+
+    if (filename?.startsWith("rwp://magnet")) {
+      filename = "magnet:" + new URL(filename).search;
+    }
 
     if (filename) {
       const sourceParams = new URLSearchParams();
