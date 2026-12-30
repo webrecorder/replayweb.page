@@ -35,6 +35,7 @@ import type {
   TorrentOpts,
 } from "./torrent-types";
 import { DEFAULT_TORRENTS_DIR, notFound, parseRange } from "./utils";
+import { formatRwpLink } from "../utils/formatRwpLink";
 
 const STATIC_PREFIX = "http://localhost:5471/";
 
@@ -649,11 +650,8 @@ class ElectronReplayApp {
 
     let sourceString = "";
 
-    if (filename?.startsWith("rwp://magnet")) {
-      filename = "magnet:" + new URL(filename).search;
-    }
-
     if (filename) {
+      filename = formatRwpLink(filename);
       const sourceParams = new URLSearchParams();
       const source = filename.match(/^(https?:\/\/|file:\/\/|magnet:|bt:)/)
         ? filename

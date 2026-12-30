@@ -34,6 +34,7 @@ import {
   EmbedReplayDataView,
 } from "./item";
 import type { FavIconEventDetail, ItemType } from "./types";
+import { formatRwpLink } from "./utils/formatRwpLink";
 
 // ===========================================================================
 @customElement("replay-app-main")
@@ -723,14 +724,9 @@ export class ReplayWebApp extends LitElement {
   }
 
   onStartLoad(event: CustomEvent<{ sourceUrl: string; isFile: boolean }>) {
-    let sourceUrl = event.detail.sourceUrl;
-    // just redirect right away?
-    if (sourceUrl.startsWith("rwp://magnet")) {
-      sourceUrl = "magnet:" + new URL(sourceUrl).search;
-      event.detail.sourceUrl = sourceUrl;
-    }
+    event.detail.sourceUrl = formatRwpLink(event.detail.sourceUrl);
 
-    this.pageParams.set("source", sourceUrl);
+    this.pageParams.set("source", event.detail.sourceUrl);
 
     const url = new URL(window.location.href);
     url.search = this.pageParams.toString();
@@ -743,7 +739,7 @@ export class ReplayWebApp extends LitElement {
       window.history.pushState({}, "", this.collPageUrl);
     }
 
-    this.sourceUrl = sourceUrl;
+    this.sourceUrl = event.detail.sourceUrl;
     this.loadInfo = event.detail;
   }
 
