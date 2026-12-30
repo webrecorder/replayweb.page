@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+  <head>
+    <title>replay-web-page srcdoc test</title>
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+      }
+      iframe {
+        border: 1px black solid;
+        display: flex;
+        width: 95%;
+        height: 600px;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>Test: replay-web-page in srcdoc iframe</h3>
+
+    <iframe id="test-iframe"></iframe>
+
+    <script>
+      const iframe = document.getElementById("test-iframe");
+      iframe.srcdoc = `
+<html>
+  <head>
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+    <script src="http://localhost:9990/ui.js"><\/script>
+  </head>
+  <body>
+    <replay-web-page
+      replaybase="./"
+      embed="replay-with-info"
+      src="http://localhost:9990/docs/examples/tweet-example.wacz"
+      url="page:0"
+    ></replay-web-page>
+  </body>
+</html>`;
+    </script>
+  </body>
+</html>

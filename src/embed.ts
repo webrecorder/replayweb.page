@@ -107,9 +107,9 @@ class Embed extends LitElement {
   }
 
   async doRegister() {
-    const replaybaseURL = new URL(this.replaybase, window.location.href);
+    const replaybaseURL = new URL(this.replaybase, document.baseURI);
 
-    this.isCrossOrigin = replaybaseURL.origin !== window.location.origin;
+    this.isCrossOrigin = replaybaseURL.origin !== window.origin;
 
     if (this.isCrossOrigin) {
       this.inited = true;

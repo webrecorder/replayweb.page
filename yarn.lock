@@ -7758,13 +7758,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"register-service-worker@npm:^1.7.2":
-  version: 1.7.2
-  resolution: "register-service-worker@npm:1.7.2"
-  checksum: 10c0/3ce63aee5fcc601bbe8ecb83589a75787cf2796f2c01554391fa47074db6a665907a0564eca176558c8882e698825b1fca0c0189d53aca11b4d907591bb72143
-  languageName: node
-  linkType: hard
-
 "registry-auth-token@npm:3.3.2":
   version: 3.3.2
   resolution: "registry-auth-token@npm:3.3.2"
@@ -7832,7 +7825,6 @@ __metadata:
     prettier: "npm:^3.0.1"
     pretty-bytes: "npm:^5.6.0"
     process: "npm:^0.11.10"
-    register-service-worker: "npm:^1.7.2"
     sass-embedded: "npm:^1.70.0"
     sass-loader: "npm:^13.3.2"
     serve: "npm:^14.2.4"

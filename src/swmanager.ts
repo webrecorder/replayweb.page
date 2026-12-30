@@ -1,5 +1,4 @@
 import { html } from "lit";
-import { register } from "register-service-worker";
 import rwpLogo from "~assets/brand/replaywebpage-icon-color.svg";
 
 // ===========================================================================
@@ -28,23 +27,14 @@ export class SWManager {
   }
 
   async register(): Promise<void> {
-    // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7034 - Variable 'resolve' implicitly has type 'any' in some locations where its type cannot be determined. | TS7034 - Variable 'reject' implicitly has type 'any' in some locations where its type cannot be determined.
-    let resolve, reject;
-
-    const p = new Promise<void>((res, rej) => {
-      resolve = res;
-      reject = rej;
-    });
-
     this.errorMsg = this.getSWErrorMsg();
 
     if (this.errorMsg) {
       console.error(this.errorMsg);
-      reject!(this.errorMsg);
+      throw this.errorMsg;
     }
 
-    // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7006 - Parameter 'error' implicitly has an 'any' type.
-    const handleError = (error) => {
+    const handleError = (error: Error) => {
       console.error("Error during service worker registration:", error);
       this.errorMsg = this.getCrossOriginIframeMsg();
       if (!this.errorMsg) {
@@ -53,24 +43,30 @@ export class SWManager {
         } could not be loaded due to the following error:\n${error.toString()}`;
       }
 
-      reject!(this.errorMsg);
+      throw this.errorMsg;
     };
 
-    // TODO: Fix this the next time the file is edited.
-    register(this.scope + this.name, {
-      registrationOptions: { scope: this.scope },
-      registered() {
+    const doRegister = async () => {
+      try {
+        const swContainer = getSWContainer();
+        if (!swContainer) {
+          handleError(new Error("Service Worker not available"));
+          return;
+        }
+        await swContainer.register(this.scope + this.name, {
+          scope: this.scope,
+        });
         console.log("Service worker is registered");
-        // @ts-expect-error [// TODO: Fix this the next time the file is edited.] - TS7005 - Variable 'resolve' implicitly has an 'any' type.
-        resolve();
-      },
+      } catch (e) {
+        handleError(e as Error);
+      }
+    };
 
-      error(errMsg) {
-        handleError(errMsg);
-      },
-    });
-
-    return p;
+    if (document.readyState === "complete") {
+      await doRegister();
+    } else {
+      window.addEventListener("load", doRegister, { once: true });
+    }
   }
 
   getCrossOriginIframeMsg() {
@@ -98,9 +94,7 @@ export class SWManager {
   }
 
   getSWErrorMsg() {
-    // TODO: Fix this the next time the file is edited.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (navigator.serviceWorker) {
+    if (getSWContainer()) {
       // must be loaded from a cross-origin (eg. subdomain)
       if (this.requireSubdomainIframe && !this.isCrossOriginIframe()) {
         return `Sorry, due to security settings, this ${this.appName} embed only be viewed within a subdomain iframe.`;
@@ -155,13 +149,28 @@ export class SWManager {
 }
 
 export async function serviceWorkerActivated() {
-  if (navigator.serviceWorker.controller) {
+  if (getSWContainer()?.controller) {
     return;
   }
 
   await new Promise<void>((resolve) => {
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
+    getSWContainer()?.addEventListener("controllerchange", () => {
       resolve();
     });
   });
+}
+
+function getSWContainer() {
+  if (!("serviceWorker" in navigator)) {
+    return null;
+  }
+
+  if (window.location.protocol === "about:") {
+    try {
+      return window.parent.navigator.serviceWorker;
+    } catch (e) {
+      // can't access parent
+    }
+  }
+  return navigator.serviceWorker;
 }
