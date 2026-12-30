@@ -568,9 +568,14 @@ class RWPTorrents {
         settings.opts.uploadLimit,
       );
 
-      const filename = url.searchParams.get("dn");
+      let strict = true;
+      let filename = url.searchParams.get("fp");
+      if (!filename) {
+        filename = url.searchParams.get("dn");
+        strict = false;
+      }
 
-      const wacz = this.matchWACZ(torrent.files, filename);
+      const wacz = this.matchWACZ(torrent.files, filename, strict);
 
       if (!wacz) {
         console.log(torrent.files.map((x) => x.path, filename));
@@ -721,12 +726,17 @@ class RWPTorrents {
     }
   }
 
-  matchWACZ(files: TorrentFile[], filename: string | null) {
+  matchWACZ(files: TorrentFile[], filename: string | null, strict = false) {
     if (filename?.match(/.(warc|gz\.warc|wacz)/)) {
       for (const file of files) {
         if (file.path === filename) {
           return file as RealTorrentFile;
         }
+      }
+
+      // if strict, require exact match, or return null
+      if (strict) {
+        return null;
       }
 
       // try one more time ending in just the name
