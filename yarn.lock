@@ -1963,9 +1963,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@webrecorder/wabac@npm:^2.29.0":
-  version: 2.29.0
-  resolution: "@webrecorder/wabac@npm:2.29.0"
+"@webrecorder/wabac@npm:^2.29.1":
+  version: 2.29.1
+  resolution: "@webrecorder/wabac@npm:2.29.1"
   dependencies:
     "@peculiar/asn1-ecc": "npm:^2.3.4"
     "@peculiar/asn1-schema": "npm:^2.3.3"
@@ -1991,7 +1991,7 @@ __metadata:
     process: "npm:^0.11.10"
     stream-browserify: "npm:^3.0.0"
     warcio: "npm:^2.4.12"
-  checksum: 10c0/431d7a564669e6c8b701dbe36727a961a6b72cfe80f3303b54fc96a6481d569bb9d7e23ed9ea635e563810d59f5258877a85f696b502057971a33642b79c2210
+  checksum: 10c0/1747fda1377905c3d73b452c82fd4076d847ae530ca021803b10c55419301e54f25ab707091e59c0c6484b57b5fd99ac5da123b121e5113ffef767da4ee2c8bf
   languageName: node
   linkType: hard
 
@@ -7800,7 +7800,7 @@ __metadata:
     "@types/webtorrent": "npm:^3.0.0"
     "@typescript-eslint/eslint-plugin": "npm:^6.12.0"
     "@typescript-eslint/parser": "npm:^6.12.0"
-    "@webrecorder/wabac": "npm:^2.29.0"
+    "@webrecorder/wabac": "npm:^2.29.1"
     bulma: "npm:^0.9.3"
     copy-webpack-plugin: "npm:^9.0.1"
     create-torrent: "npm:^6.1.0"
