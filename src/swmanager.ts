@@ -34,38 +34,31 @@ export class SWManager {
       throw this.errorMsg;
     }
 
-    const handleError = (error: Error) => {
-      console.error("Error during service worker registration:", error);
+    if (document.readyState === "loading") {
+      await new Promise((resolve) => window.addEventListener("load", resolve));
+    }
+
+    try {
+      const swContainer = getSWContainer();
+      if (!swContainer) {
+        throw new Error("Service Worker not available");
+      }
+      await swContainer.register(this.scope + this.name, {
+        scope: this.scope,
+      });
+      console.log("Service worker is registered");
+    } catch (e) {
+      console.error("Error during service worker registration:", e);
       this.errorMsg = this.getCrossOriginIframeMsg();
       if (!this.errorMsg) {
         this.errorMsg = `${
           this.appName
-        } could not be loaded due to the following error:\n${error.toString()}`;
+        } could not be loaded due to the following error:\n${(
+          e as Error
+        ).toString()}`;
       }
 
       throw this.errorMsg;
-    };
-
-    const doRegister = async () => {
-      try {
-        const swContainer = getSWContainer();
-        if (!swContainer) {
-          handleError(new Error("Service Worker not available"));
-          return;
-        }
-        await swContainer.register(this.scope + this.name, {
-          scope: this.scope,
-        });
-        console.log("Service worker is registered");
-      } catch (e) {
-        handleError(e as Error);
-      }
-    };
-
-    if (document.readyState === "complete") {
-      await doRegister();
-    } else {
-      window.addEventListener("load", doRegister, { once: true });
     }
   }
 
@@ -149,12 +142,14 @@ export class SWManager {
 }
 
 export async function serviceWorkerActivated() {
-  if (getSWContainer()?.controller) {
+  const container = getSWContainer();
+
+  if (!container || container.controller) {
     return;
   }
 
   await new Promise<void>((resolve) => {
-    getSWContainer()?.addEventListener("controllerchange", () => {
+    container.addEventListener("controllerchange", () => {
       resolve();
     });
   });
