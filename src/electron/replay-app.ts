@@ -501,24 +501,16 @@ class ElectronReplayApp {
   }
 
   async proxyLive(request: Request): Promise<Response> {
-    let headers = request.headers;
-    const { method, url, body } = request;
-
-    // const body = uploadData
-    //   ? Readable.from(readBody(uploadData, session.defaultSession))
-    //   : null;
-
-    if (this.origUA) {
-      headers = new Headers(headers);
-      headers.set("User-Agent", this.origUA);
-    }
+    const { method, url } = request;
 
     let response;
 
     try {
-      response = await fetch(url, { method, headers, body });
+      response = await net.fetch(request, {
+        bypassCustomProtocolHandlers: true,
+      });
     } catch (e) {
-      console.warn("fetch failed for: " + url);
+      console.warn("fetch failed for: " + url, e);
       return new Response("", { status: 502 });
     }
     const data = method === "HEAD" ? null : response.body;

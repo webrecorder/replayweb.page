@@ -39,7 +39,10 @@ jobs:
       - run: pip install -r mkdocs/requirements.txt
 
       - name: Update Ruffle
-        run: yarn run update-ruffle
+        env:
+            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ruffle/download-latest-ruffle.sh
+        shell: bash
 
       - name: Build RWP
         run: yarn run build
