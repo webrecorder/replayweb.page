@@ -50,6 +50,25 @@ test("cross-domain embed is loading", async ({ page }) => {
   await expect(res).toContainText("Want to help");
 });
 
+test("cross-domain + srcdoc embed is loading", async ({ page }) => {
+  await page.goto("http://localhost:8020/index-srcdoc.html");
+
+  const sandboxFrame = page.locator("iframe");
+  await expect(await sandboxFrame.getAttribute("src")).toBeNull();
+  await expect(await sandboxFrame.getAttribute("srcdoc")).toBeTruthy();
+
+  const res = page
+    .frameLocator("iframe")
+    .locator("replay-web-page")
+    .frameLocator("iframe")
+    .locator("replay-app-main wr-item wr-coll-replay")
+    .frameLocator("iframe")
+    .frameLocator("iframe#twitter-widget-0")
+    .locator("body");
+
+  await expect(res).toContainText("Want to help");
+});
+
 test("same-domain iframe embed is loading", async ({ page }) => {
   await page.goto("http://localhost:9990/iframe-test.html");
 
